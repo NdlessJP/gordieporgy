@@ -1,0 +1,106 @@
+/**
+ * Map Square: Cinder Camp (col: 3, row: 3)
+ * Duskborn (Bad Karma) south-east starting camp (far corner opposite Meadow Camp).
+ * Ash-grey ground, dead trees, glowing ember pits, and a rough dark red-bannered camp.
+ * 180° rotational mirror (-x, -z) of Meadow Camp for identical fairness across the 4×4 area.
+ */
+
+export default {
+  id: 'cinder_camp',
+  name: 'Cinder Camp',
+  subtitle: 'Duskborn Starting Camp',
+  region: 'low_level',
+  levelRange: [1, 3],
+  grid: { col: 3, row: 3 },
+  type: 'camp',
+  team: 'duskborn',
+  campStyle: 'rough',
+  spawnPoint: { x: 0, z: 0, yaw: Math.PI / 2 }, // Face West toward South Crossing
+  safeZoneRadius: 24,
+
+  groundColor: '#545056',
+  groundPatchColor: '#454147',
+  pathColor: '#756862',
+  cliffColor: '#3a353b',
+  paths: ['west', 'north'],
+
+  scenery: {
+    exact: [
+      // Rough dark iron-framed tents mirroring Meadow Camp (180° rotation)
+      { kind: 'camp_tent', x: 12, z: 13, rot: Math.PI + 0.55, style: 'rough', team: 'duskborn' },
+      { kind: 'camp_tent', x: -12, z: 13, rot: Math.PI - 0.55, style: 'rough', team: 'duskborn' },
+      { kind: 'camp_tent', x: 12, z: -13, rot: -0.55, style: 'rough', team: 'duskborn' },
+      { kind: 'camp_tent', x: -12, z: -13, rot: 0.55, style: 'rough', team: 'duskborn' },
+
+      // Smoky ember campfire & charred log benches just south of the plaza (clear of north road)
+      { kind: 'campfire', x: 0, z: 10.5, style: 'rough' },
+      { kind: 'log_bench', x: 3.2, z: 10.5, rot: Math.PI / 2 },
+      { kind: 'log_bench', x: -3.2, z: 10.5, rot: Math.PI / 2 },
+
+      // Dark rough supply crates
+      { kind: 'crate', x: 16.8, z: 9.8, rot: -0.2, style: 'rough' },
+      { kind: 'crate', x: -16.8, z: 9.8, rot: 0.25, style: 'rough' },
+      { kind: 'crate', x: 7.5, z: -16.0, rot: -0.4, style: 'rough' },
+      { kind: 'crate', x: -7.5, z: -16.0, rot: 0.35, style: 'rough' },
+
+      // Duskborn jagged crimson banners framing the west & north camp road exits
+      { kind: 'banner', x: -18.5, z: -5.8, rot: Math.PI / 2, style: 'rough', team: 'duskborn' },
+      { kind: 'banner', x: -18.5, z: 5.8, rot: Math.PI / 2, style: 'rough', team: 'duskborn' },
+      { kind: 'banner', x: -5.8, z: -18.5, rot: 0, style: 'rough', team: 'duskborn' },
+      { kind: 'banner', x: 5.8, z: -18.5, rot: 0, style: 'rough', team: 'duskborn' },
+
+      // Glowing iron fire braziers lining the camp square
+      { kind: 'brazier', x: 10.2, z: 5.8 },
+      { kind: 'brazier', x: -10.2, z: 5.8 },
+      { kind: 'brazier', x: 10.2, z: -5.8 },
+      { kind: 'brazier', x: -10.2, z: -5.8 },
+
+      // Glowing volcanic ember pits scattered around the outer ash wastes (clear of west/north roads)
+      { kind: 'ember_pit', x: 64, z: 64, radius: 6.2 },
+      { kind: 'ember_pit', x: -60, z: -46, radius: 7.0 },
+      { kind: 'ember_pit', x: 58, z: -64, radius: 5.6 },
+      { kind: 'ember_pit', x: -64, z: 62, radius: 5.4 },
+      { kind: 'ember_pit', x: -24, z: 56, radius: 4.8 },
+      { kind: 'ember_pit', x: 26, z: -58, radius: 5.2 },
+
+      // --- Gathering nodes (Timbering & Mining) ---
+      { kind: 'oak_tree', x: 38, z: 38, rot: 0.2 },
+      { kind: 'copper_vein', x: -38, z: -40, rot: -0.3 },
+      { kind: 'pine_tree', x: 36, z: -38, rot: 0.15 },
+    ],
+
+    scatter: [
+      { kind: 'dead_tree', count: 46, minScale: 0.9, maxScale: 1.48, minRadius: 28 },
+      { kind: 'ash_rock', count: 32, minScale: 0.8, maxScale: 1.45, minRadius: 28 },
+      { kind: 'dry_bush', count: 36, minScale: 0.75, maxScale: 1.3, minRadius: 26 },
+      { kind: 'stump', count: 14, minScale: 0.8, maxScale: 1.25, minRadius: 28 },
+    ],
+  },
+
+  // Camp leader standing beside the campfire inside the safe zone (180° mirror of Meadow Camp)
+  npcs: [
+    {
+      id: 'urzka',
+      name: 'Urzka',
+      title: 'Overseer',
+      team: 'duskborn',
+      appearance: { race: 'orc', skin: 2, hairStyle: 2, hairColor: 0, outfit: 1, build: 2 },
+      weapon: 'sword_shield',
+      x: -2.6,
+      z: 7.8,
+      yaw: 0.24,
+      greeting:
+        'Keep your blade sharp and your eyes on the ash road. I will have fresh orders for you soon enough.',
+      hostileLine:
+        'Step one pace closer, Dawnsworn, and I will leave your boots smoking in the cinders.',
+    },
+  ],
+
+  // 3 weakest starter groups (Lv. 1–3) — exact 180° rotational mirror (-x, -z) of Meadow Camp
+  // with identical levels, HP, damage, speed, counts, and spread.
+  monsterGroups: [
+    { id: 'cinder_slimes', type: 'cinder_slime', count: 3, x: 38, z: 32, spread: 5.5 },
+    { id: 'cinder_beetles', type: 'slag_beetle', count: 3, x: -40, z: 34, spread: 5.5 },
+    { id: 'cinder_crawlers', type: 'ash_crawler', count: 3, x: -36, z: -38, spread: 5.8 },
+  ],
+};

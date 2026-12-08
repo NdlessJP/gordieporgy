@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Verdant Realms — 3D Multiplayer RPG</title>
+    <link rel="stylesheet" href="/client/style.css" />
+  </head>
+  <body>
+    <div id="game-root" aria-label="3D Game World"></div>
+
+    <!-- Team selection overlay (shown first for new players or when clicking Change Team) -->
+    <div id="team-overlay" class="team-overlay" hidden>
+      <header id="team-header" class="team-header">
+        <div class="badge">Verdant Realms</div>
+        <h1 class="team-screen-title">Choose Your Team</h1>
+      </header>
+
+      <!-- Open transparent band so the live 3D race figures stand right above the two cards -->
+      <div class="team-stage-spacer" aria-hidden="true"></div>
+
+      <section class="team-footer-dock" aria-label="Team selection">
+        <div id="team-cards" class="team-cards"></div>
+        <p class="team-balance-note">
+          Both teams are equally strong. Pick the same team as the friends you want to play with.
+        </p>
+      </section>
+    </div>
+
+    <!-- Character customization overlay layered on top of the live 3D canvas -->
+    <div id="join-overlay" class="overlay" hidden>
+      <!-- Non-blocking left stage area: pointer events fall through to drag-spin the 3D hero -->
+      <div class="preview-hud">
+        <div class="brand-lockup">
+          <div class="badge">Character Creator</div>
+          <h1 class="game-title">Verdant Realms</h1>
+          <p class="game-subtitle">Customize your adventurer before entering the world</p>
+        </div>
+        <div class="spin-hint">↔ Drag character to spin</div>
+      </div>
+
+      <!-- Interactive right-docked customization drawer -->
+      <aside id="customize-panel" class="customize-card" aria-label="Character customization">
+        <form id="join-form" autocomplete="off" novalidate>
+          <!-- Chosen team banner at the top with Change Team button -->
+          <div id="chosen-team-bar" class="chosen-team-bar" data-team="dawnsworn">
+            <div class="chosen-team-meta">
+              <span id="chosen-team-dot" class="chosen-team-dot"></span>
+              <div>
+                <div class="chosen-team-kicker">Chosen Team</div>
+                <div class="chosen-team-title-row">
+                  <span id="chosen-team-name" class="chosen-team-name">Dawnsworn</span>
+                  <span id="chosen-team-align" class="chosen-team-align">Good Karma</span>
+                </div>
+              </div>
+            </div>
+            <button type="button" id="change-team-btn" class="change-team-btn">Change Team</button>
+          </div>
+
+          <!-- Single-team race picker (shows ONLY the chosen team's races) -->
+          <div class="field-group race-section">
+            <div class="field-header">
+              <label>Race</label>
+              <span id="race-label" class="field-value">Human</span>
+            </div>
+            <div id="race-picker" class="race-grid single-team" role="radiogroup" aria-label="Race"></div>
+            <div id="race-info" class="race-info" data-team="dawnsworn">
+              <div class="race-info-top">
+                <span id="race-team-pill" class="team-pill">Dawnsworn</span>
+                <span id="race-bonus-pill" class="bonus-pill">+5% Max Health</span>
+              </div>
+              <p id="race-desc" class="race-desc"></p>
+              <div id="race-meta-row" class="race-meta-row">
+                <span id="race-height-chip" class="race-meta-chip" title="Canonical height range">5'4" – 6'2"</span>
+                <span id="race-camp-chip" class="race-meta-chip" title="Current starting camp">Camp: Meadow Camp</span>
+                <span id="race-capital-chip" class="race-meta-chip" title="Planned faction capital">Capital: Highlantern</span>
+              </div>
+              <div id="race-active-box" class="race-active-box">
+                <div class="race-active-head">
+                  <span class="race-active-title-wrap">
+                    <kbd class="race-active-key" data-key-action="racial_ability">R</kbd>
+                    <strong id="race-active-name" class="race-active-name">Rallying Vow</strong>
+                    <span class="race-tag-live">Active</span>
+                  </span>
+                  <span id="race-active-meta" class="race-active-meta mono">40s CD · Free</span>
+                </div>
+                <p id="race-active-desc" class="race-active-desc"></p>
+              </div>
+              <details id="race-dossier" class="race-dossier">
+                <summary class="race-dossier-summary">Species Traits, Lore &amp; Mount</summary>
+                <div class="race-dossier-body">
+                  <p id="race-culture" class="race-culture"></p>
+                  <div class="race-dossier-label">Passive Traits</div>
+                  <ul id="race-passives-list" class="race-passives-list"></ul>
+                  <div class="race-dossier-label">
+                    Signature Mount <span class="race-tag-planned">Planned</span>
+                  </div>
+                  <div class="race-mount-box">
+                    <strong id="race-mount-name" class="race-mount-name"></strong>
+                    <span id="race-mount-note" class="race-mount-note"></span>
+                  </div>
+                  <div class="race-dossier-label">
+                    Signature Archetypes <span class="race-label-note">(all classes open)</span>
+                  </div>
+                  <div id="race-archetypes" class="race-archetypes-row"></div>
+                  <div id="race-custom-notes" class="race-custom-notes"></div>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <!-- Class picker: shared classes plus the chosen team's exclusive class -->
+          <div class="field-group class-section">
+            <div class="field-header">
+              <label>Class</label>
+              <span id="class-stats-line" class="field-value mono">231 HP · 80 MP</span>
+            </div>
+            <div id="class-picker" class="class-grid" role="radiogroup" aria-label="Class"></div>
+            <div id="class-info" class="class-info">
+              <div class="class-info-top">
+                <span class="class-info-left">
+                  <span id="class-role-pill" class="class-role-pill">Tank · Melee</span>
+                  <span id="class-excl-pill" class="class-excl-pill" hidden></span>
+                </span>
+                <span id="class-weapon-pill" class="class-weapon-pill">Sword &amp; Shield</span>
+              </div>
+              <p id="class-desc" class="class-desc"></p>
+              <ul id="class-abilities-list" class="class-abilities-list"></ul>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <div class="field-header">
+              <label for="name-input">Adventurer Name</label>
+              <span id="name-count" class="field-value mono">0/16</span>
+            </div>
+            <div class="name-row">
+              <input
+                id="name-input"
+                type="text"
+                maxlength="16"
+                placeholder="3–16 letters, numbers, spaces"
+                spellcheck="false"
+                aria-describedby="name-rules join-error"
+              />
+              <button
+                type="button"
+                id="random-name-btn"
+                class="icon-btn"
+                title="Roll a random name"
+                aria-label="Roll a random name"
+              >
+                ↻
+              </button>
+            </div>
+            <p id="name-rules" class="field-hint">3–16 characters · letters, numbers, and spaces only</p>
+          </div>
+
+          <div class="field-group">
+            <div class="field-header">
+              <label>Skin Color</label>
+              <span id="skin-label" class="field-value"></span>
+            </div>
+            <div id="skin-picker" class="color-grid" role="radiogroup" aria-label="Skin color"></div>
+          </div>
+
+          <div class="field-group">
+            <div class="field-header">
+              <label>Hair Style</label>
+              <span id="hair-style-label" class="field-value"></span>
+            </div>
+            <div id="hair-style-picker" class="option-grid cols-4" role="radiogroup" aria-label="Hair style"></div>
+          </div>
+
+          <div class="field-group">
+            <div class="field-header">
+              <label>Hair Color</label>
+              <span id="hair-color-label" class="field-value"></span>
+            </div>
+            <div id="hair-color-picker" class="color-grid" role="radiogroup" aria-label="Hair color"></div>
+          </div>
+
+          <div class="field-group">
+            <div class="field-header">
+              <label>Outfit Color</label>
+              <span id="outfit-label" class="field-value"></span>
+            </div>
+            <div id="outfit-picker" class="color-grid" role="radiogroup" aria-label="Outfit color"></div>
+          </div>
+
+          <div class="field-group">
+            <div class="field-header">
+              <label>Body Build</label>
+              <span id="build-label" class="field-value"></span>
+            </div>
+            <div id="build-picker" class="option-grid cols-3" role="radiogroup" aria-label="Body build"></div>
+          </div>
+
+          <p id="join-error" class="error-banner" role="alert" hidden></p>
+
+          <div class="action-row">
+            <button type="button" id="randomize-btn" class="secondary-btn">Randomize</button>
+            <button type="submit" id="join-btn" class="primary-btn">Enter World</button>
+          </div>
+        </form>
+
+        <div class="controls-strip">
+          <span><kbd data-key-summary="move">WASD</kbd> Move</span>
+          <span><kbd>Click</kbd>/<kbd data-key-action="target_next">Tab</kbd> Target</span>
+          <span><span data-key-summary="abilities"><kbd>1</kbd>–<kbd>6</kbd></span> Skills</span>
+          <span><kbd data-key-action="racial_ability">R</kbd> Racial</span>
+          <span><kbd data-key-action="jump">Space</kbd> Jump</span>
+        </div>
+
+        <p class="multiplayer-tip">
+          Tip: Open two tabs as a Warrior &amp; Cleric on the same team to test fighting and healing.
+        </p>
+      </aside>
+    </div>
+
+    <!-- In-game HUD (shown once connected and spawned) -->
+    <div id="hud" class="hud" hidden>
+      <!-- Top-left: local player unit frame (HP/MP, active effects, telemetry) -->
+      <div class="panel player-panel">
+        <div class="player-header">
+          <span id="hud-color-pip" class="color-pip"></span>
+          <span id="hud-player-name" class="player-name">Traveler</span>
+          <span id="hud-level-badge" class="hud-level-badge mono">Lv.1</span>
+          <span id="hud-class-badge" class="hud-class-badge">Warrior</span>
+        </div>
+        <div class="meta-row coords-line">
+          <span id="hud-race-team" class="hud-team-line">Human · Dawnsworn</span>
+          <span id="hud-safe-pill" class="safe-pill" hidden>Safe Zone</span>
+        </div>
+        <div class="resource-bars">
+          <div class="res-bar hp-bar">
+            <div id="hud-hp-fill" class="res-fill hp-fill" style="width: 100%"></div>
+            <span id="hud-hp-text" class="res-text mono">220 / 220 HP</span>
+          </div>
+          <div id="hud-mp-bar" class="res-bar mp-bar">
+            <div id="hud-mp-fill" class="res-fill mp-fill" style="width: 100%"></div>
+            <span id="hud-mp-text" class="res-text mono">0 / 100 Grit</span>
+          </div>
+          <div class="res-bar xp-bar" title="Experience progress">
+            <div id="hud-xp-fill" class="res-fill xp-fill" style="width: 0%"></div>
+            <span id="hud-xp-text" class="res-text xp-text mono">0 / 300 XP</span>
+          </div>
+        </div>
+        <div id="hud-player-effects" class="effects-row" aria-label="Active effects"></div>
+        <div class="meta-row coords-line hud-footer-row">
+          <span id="hud-gold" class="hud-gold mono" title="Gold"><span class="gold-dot"></span>0g</span>
+          <span class="sep">·</span>
+          <span id="profession-hud" class="profession-hud" style="display:flex;gap:4px;align-items:center;"></span>
+          <span class="sep">·</span>
+          <span id="hud-coords" class="mono">X: 0.0 &nbsp; Z: 0.0</span>
+          <span class="sep">·</span>
+          <span id="hud-conn-dot" class="status-dot online"></span>
+          <span id="hud-ping" class="mono">-- ms</span>
+        </div>
+      </div>
+
+      <!-- Top-center: target unit frame, reconnect banner, toasts -->
+      <div class="top-center">
+        <div id="target-panel" class="panel target-panel" hidden>
+          <div class="target-header">
+            <span id="target-name" class="target-name">Meadow Slime</span>
+            <span id="target-badge" class="target-badge hostile">Lv.1</span>
+            <span id="target-rear-badge" class="target-rear-badge" title="Standing behind target (+25% melee damage)" hidden>BACK +25%</span>
+            <span id="target-dist" class="target-dist mono">0.0m</span>
+            <button type="button" id="target-clear-btn" class="target-clear-btn" title="Clear target (Esc)">×</button>
+          </div>
+          <div class="resource-bars">
+            <div class="res-bar hp-bar">
+              <div id="target-hp-fill" class="res-fill hp-fill" style="width: 100%"></div>
+              <span id="target-hp-text" class="res-text mono">110 / 110</span>
+            </div>
+            <div id="target-mp-wrap" class="res-bar mp-bar" hidden>
+              <div id="target-mp-fill" class="res-fill mp-fill" style="width: 100%"></div>
+              <span id="target-mp-text" class="res-text mono">80 / 80</span>
+            </div>
+            <div id="target-cast-wrap" class="cast-bar target-cast-bar" hidden>
+              <div id="target-cast-fill" class="cast-fill" style="width: 0%"></div>
+              <span id="target-cast-label" class="cast-label">Casting…</span>
+              <span id="target-cast-tag" class="cast-int-tag">INT</span>
+              <span id="target-cast-time" class="cast-time mono">1.5s</span>
+            </div>
+          </div>
+          <div id="target-effects" class="effects-row" aria-label="Target active effects"></div>
+        </div>
+
+        <div id="reconnect-banner" class="reconnect-banner" hidden>
+          Connection lost — attempting to reconnect…
+        </div>
+        <div id="toast-container" class="toast-container" aria-live="polite"></div>
+      </div>
+
+      <!-- Top-right: dynamic square-grid minimap + clickable online players roster -->
+      <div class="top-right-stack">
+        <div class="minimap-col">
+          <div class="minimap-wrap panel" id="minimap-wrap" title="Click or press M to open World Map">
+            <canvas id="minimap" width="144" height="144"></canvas>
+            <span class="compass n">N</span>
+            <span class="compass s">S</span>
+            <span class="compass w">W</span>
+            <span class="compass e">E</span>
+          </div>
+          <div id="minimap-zone-label" class="minimap-zone-label">Meadow Camp · Lv. 1–3</div>
+          <button type="button" id="open-talents-btn" class="panel hud-talents-btn" title="Open Skill Tree (N)">
+            <span class="htb-left">
+              <kbd data-key-action="open_talents">N</kbd>
+              <span>Talents</span>
+            </span>
+            <span id="hud-talents-badge" class="htb-badge mono" hidden>50</span>
+          </button>
+          <button type="button" id="open-inventory-btn" class="panel hud-talents-btn hud-inv-btn" title="Open Inventory (I)">
+            <span class="htb-left">
+              <kbd data-key-action="open_inventory">I</kbd>
+              <span>Inventory</span>
+            </span>
+            <span id="hud-inventory-badge" class="htb-badge inv-badge mono" hidden>0/24</span>
+          </button>
+        </div>
+
+        <div class="panel roster-panel">
+          <button type="button" id="roster-toggle" class="roster-header" aria-expanded="true">
+            <span>Online (<span id="hud-player-count">1</span>)</span>
+            <span id="roster-caret" class="caret">▾</span>
+          </button>
+          <ul id="hud-player-list" class="roster-list"></ul>
+        </div>
+
+        <!-- Side Quest Tracker (current active objectives + who to return to) -->
+        <aside id="quest-tracker" class="panel quest-tracker" aria-label="Quest tracker">
+          <div class="quest-tracker-header">
+            <span>Quests (<span id="tracker-count">0</span>)</span>
+            <button type="button" id="open-quest-log-btn" class="tracker-log-btn" title="Open Quest Log (L)">
+              <kbd data-key-action="quest_log">L</kbd> Log
+            </button>
+          </div>
+          <div id="quest-tracker-list" class="quest-tracker-list">
+            <p class="tracker-empty">No active quests. Speak with a camp leader beside the fire.</p>
+          </div>
+        </aside>
+      </div>
+
+      <!-- NPC Dialog Window (HTML overlay above the canvas; auto-closes if walking away) -->
+      <div id="npc-dialog" class="panel npc-dialog" role="dialog" aria-labelledby="npc-dialog-speaker" hidden>
+        <div class="npc-dialog-header">
+          <div class="npc-speaker-block">
+            <span id="npc-dialog-team-dot" class="npc-team-diamond"></span>
+            <div>
+              <div id="npc-dialog-title" class="npc-dialog-role">CAPTAIN</div>
+              <h2 id="npc-dialog-speaker" class="npc-dialog-speaker">Maren Holt</h2>
+            </div>
+          </div>
+          <button type="button" id="npc-dialog-close" class="dialog-close-btn" title="Close (Esc)">×</button>
+        </div>
+        <div id="npc-dialog-body" class="npc-dialog-body"></div>
+        <div id="npc-dialog-actions" class="npc-dialog-actions"></div>
+      </div>
+
+      <!-- Full Quest Log Overlay (toggle with L unless typing in a text box) -->
+      <div id="quest-log-overlay" class="quest-log-backdrop" hidden>
+        <div class="panel quest-log-card" role="dialog" aria-labelledby="quest-log-heading">
+          <div class="quest-log-header">
+            <div>
+              <h2 id="quest-log-heading" class="quest-log-title">Quest Log</h2>
+              <p id="quest-log-summary" class="quest-log-sub">0 active · 0 completed</p>
+            </div>
+            <button type="button" id="quest-log-close" class="dialog-close-btn" title="Close (L / Esc)">×</button>
+          </div>
+          <div id="quest-log-body" class="quest-log-body"></div>
+        </div>
+      </div>
+
+      <!-- Full World Map Overlay (2D canvas generated dynamically from square registry; toggle with M) -->
+      <div id="world-map-overlay" class="world-map-backdrop" hidden>
+        <div id="world-map-card" class="panel world-map-card" role="dialog" aria-labelledby="world-map-heading">
+          <div class="world-map-header">
+            <div class="world-map-title-block">
+              <h2 id="world-map-heading" class="world-map-title">World Map</h2>
+              <span class="world-map-sub">Scroll to zoom · Drag to pan · Double-click arrow to focus</span>
+            </div>
+            <div class="world-map-header-right">
+              <div class="world-map-legend" aria-hidden="true">
+                <span class="legend-item"><span class="legend-swatch dawnsworn"></span>Dawnsworn</span>
+                <span class="legend-item"><span class="legend-swatch duskborn"></span>Duskborn</span>
+                <span class="legend-item"><span class="legend-swatch player"></span>You</span>
+              </div>
+              <button type="button" id="world-map-close" class="dialog-close-btn" title="Close (M / Esc)">×</button>
+            </div>
+          </div>
+          <div class="world-map-stage">
+            <canvas id="world-map-canvas" class="world-map-canvas" aria-label="Interactive top-down world map"></canvas>
+            <div class="world-map-corner-controls">
+              <button type="button" id="world-map-center-btn" class="world-map-btn" title="Center map on your character">
+                Center on me
+              </button>
+              <button type="button" id="world-map-zoom-readout" class="world-map-zoom mono" title="Click to fit all squares">
+                100%
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dual-Pane Skill Tree Overlay (Class Tree left + 2 switchable Spec Trees right; toggle with N) -->
+      <div id="talent-tree-overlay" class="talent-backdrop" hidden>
+        <div id="talent-tree-card" class="talent-card" role="dialog" aria-labelledby="talent-tree-title">
+          <div class="talent-header">
+            <div class="talent-title-block">
+              <h2 id="talent-tree-title" class="talent-title">Warrior Skill Trees</h2>
+              <p id="talent-tree-sub" class="talent-sub">Left-click learn · Right-click refund</p>
+            </div>
+            <div id="talent-spec-tabs" class="talent-spec-tabs" role="tablist" aria-label="Specializations"></div>
+            <button type="button" id="talent-tree-close" class="dialog-close-btn talent-close-btn" title="Close (N / Esc)">×</button>
+          </div>
+
+          <div class="talent-body-scroll">
+            <div class="talent-dual-wrap">
+              <div id="talent-spec-backdrop" class="talent-spec-backdrop" aria-hidden="true"></div>
+
+              <!-- Left: Class Tree -->
+              <section class="talent-pane talent-pane-class" aria-label="Class Skill Tree">
+                <div class="talent-pane-top">
+                  <div id="talent-class-header" class="talent-pane-head"></div>
+                  <button type="button" id="talent-class-reset" class="talent-mini-reset" title="Reset Class Tree points">Reset</button>
+                </div>
+                <div id="talent-class-stage" class="talent-stage"></div>
+              </section>
+
+              <!-- Center gate label gutter -->
+              <div class="talent-center-gutter" aria-hidden="true">
+                <div class="talent-gutter-spacer"></div>
+                <div id="talent-gate-center" class="talent-gate-center"></div>
+              </div>
+
+              <!-- Right: Active Specialization Tree -->
+              <section class="talent-pane talent-pane-spec" aria-label="Specialization Skill Tree">
+                <div class="talent-pane-top">
+                  <div id="talent-spec-header" class="talent-pane-head"></div>
+                  <button type="button" id="talent-spec-reset" class="talent-mini-reset" title="Reset Specialization Tree points">Reset</button>
+                </div>
+                <div id="talent-spec-stage" class="talent-stage"></div>
+              </section>
+            </div>
+          </div>
+
+          <div class="talent-footer">
+            <div id="talent-stat-bar" class="talent-stat-bar" aria-label="Active talent stat bonuses"></div>
+            <div class="talent-footer-right">
+              <span id="talent-status-msg" class="talent-status-msg" role="status" hidden></span>
+              <button type="button" id="talent-recommend-btn" class="talent-btn ghost" title="Auto-fill a curated starter build for this specialization">
+                Recommended
+              </button>
+              <button type="button" id="talent-reset-all-btn" class="talent-btn ghost">
+                Reset All
+              </button>
+              <button type="button" id="talent-revert-btn" class="talent-btn ghost" disabled>
+                Revert
+              </button>
+              <button type="button" id="talent-apply-btn" class="talent-btn apply" disabled>
+                Applied
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="talent-tooltip" class="talent-tooltip" role="tooltip" hidden></div>
+        <div id="talent-choice-popover" class="talent-choice-popover" role="dialog" aria-label="Choose talent option" hidden></div>
+      </div>
+
+      <!-- Inventory & Equipment Window (toggle with I unless typing in a text box) -->
+      <div id="inventory-overlay" class="inventory-backdrop" hidden>
+        <div class="inventory-window" role="dialog" aria-labelledby="inventory-heading">
+          <!-- Classic beveled slate-teal title bar -->
+          <div class="inventory-titlebar">
+            <span id="inventory-gold-top" class="inv-title-gold mono" title="Gold">
+              <span class="gold-dot"></span>0g
+            </span>
+            <h2 id="inventory-heading" class="inventory-title">
+              INVENTORY - Equipment <span id="inventory-level-tag">(Lv. 1)</span>
+            </h2>
+            <div class="inv-title-controls">
+              <button type="button" id="inventory-minimize" class="inv-win-btn" title="Collapse / Expand inspector" aria-label="Toggle compact view">−</button>
+              <button type="button" id="inventory-close" class="inv-win-btn close" title="Close (Esc)" aria-label="Close inventory">×</button>
+            </div>
+          </div>
+
+          <!-- Two-column inner body -->
+          <div class="inventory-body">
+            <!-- LEFT COLUMN: Character Paperdoll + Effective Stats Strip + Dark Inspector Panel -->
+            <div class="inv-col-left">
+              <div class="inv-paperdoll" aria-label="Character equipment">
+                <div id="inventory-equip-left" class="inv-equip-col"></div>
+
+                <div id="inventory-portrait-stage" class="inv-portrait-stage" title="Drag left or right to rotate character">
+                  <canvas id="inventory-portrait-canvas" class="inv-portrait-canvas" width="320" height="320"></canvas>
+                  <div id="inventory-portrait-meta" class="inv-portrait-meta">
+                    <span id="inventory-portrait-name" class="inv-portrait-name">Adventurer</span>
+                    <span id="inventory-portrait-sub" class="inv-portrait-sub">Warrior</span>
+                  </div>
+                  <span class="inv-portrait-drag-hint" aria-hidden="true">↔</span>
+                </div>
+
+                <div id="inventory-equip-right" class="inv-equip-col"></div>
+              </div>
+
+              <!-- Horizontal 5-tile strip under portrait: live authoritative Effective Stats -->
+              <div id="inventory-stats" class="inventory-stats" aria-label="Effective combat stats"></div>
+
+              <!-- Classic deep slate-teal item inspector ("Select an item") -->
+              <section id="inventory-inspector" class="inv-inspector" aria-label="Selected item details">
+                <div class="inv-inspector-empty">
+                  <span class="inv-inspector-empty-title">Select an item</span>
+                  <span class="inv-inspector-empty-sub">Click a slot to inspect · Double-click to equip or use</span>
+                </div>
+              </section>
+            </div>
+
+            <!-- RIGHT COLUMN: Folder Tabs + Recessed Collapsible Bag Scrollwell + Pouch Filter Tray & Gold -->
+            <div class="inv-col-right">
+              <div class="inv-tabs-row">
+                <div class="inv-tabs-left" role="tablist" aria-label="Inventory view">
+                  <button type="button" class="inv-folder-tab is-active" data-inv-tab="bag" role="tab" aria-selected="true" title="Backpack (24-slot 6×4 grid)">
+                    <span class="inv-mini-glyph g-satchel" aria-hidden="true"><i></i></span>
+                    <span>Bag</span>
+                  </button>
+                  <button type="button" class="inv-folder-tab" data-inv-tab="pouches" role="tab" aria-selected="false" title="Grouped pouches (Gear, Potions, Materials)">
+                    <span class="inv-mini-glyph g-pouch" aria-hidden="true"><i></i></span>
+                    <span>Pouches</span>
+                  </button>
+                </div>
+
+                <div class="inv-tabs-right">
+                  <span id="inventory-bag-count" class="inventory-bag-count mono" title="Used bag slots">0/24</span>
+                  <button type="button" id="inventory-collapse-all" class="inv-util-btn" title="Collapse or expand bag sections" aria-label="Collapse or expand bag sections">
+                    <span class="inv-chev-stack" aria-hidden="true">▴▾</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Recessed scrollable bag container -->
+              <div id="inventory-bag-well" class="inv-bag-well">
+                <div id="inventory-bag-sections" class="inv-bag-sections"></div>
+              </div>
+
+              <!-- Compact status line for equip / use / error feedback -->
+              <div id="inventory-status" class="inventory-status" role="status" hidden></div>
+
+              <!-- Bottom-right quick-filter pouch buttons + classic bold gold counter -->
+              <div class="inv-footer-right">
+                <div class="inv-pouch-tray" role="group" aria-label="Filter items by category">
+                  <button type="button" class="inv-pouch-btn is-active" data-inv-filter="all" title="Show all bag items">
+                    <span class="inv-mini-glyph g-satchel" aria-hidden="true"><i></i></span>
+                  </button>
+                  <button type="button" class="inv-pouch-btn" data-inv-filter="equipment" title="Highlight & view equipment">
+                    <span class="inv-mini-glyph g-blade" aria-hidden="true"><i></i></span>
+                  </button>
+                  <button type="button" class="inv-pouch-btn" data-inv-filter="consumable" title="Highlight & view consumables">
+                    <span class="inv-mini-glyph g-vial" aria-hidden="true"><i></i></span>
+                  </button>
+                  <button type="button" class="inv-pouch-btn" data-inv-filter="material" title="Highlight & view materials">
+                    <span class="inv-mini-glyph g-box" aria-hidden="true"><i></i></span>
+                  </button>
+                  <button type="button" class="inv-pouch-btn chest-accent" data-inv-tab-jump="pouches" title="Toggle grouped pouch view">
+                    <span class="inv-mini-glyph g-chest" aria-hidden="true"><i></i></span>
+                  </button>
+                </div>
+
+                <div id="inventory-gold" class="inv-gold-footer mono" title="Total Gold">
+                  <span class="inv-gold-num">0</span>
+                  <span class="inv-gold-coin" aria-hidden="true">g</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Side-caret quick-swap popover next to equipment slots -->
+          <div id="inventory-swap-popover" class="inv-swap-popover" role="menu" hidden></div>
+
+          <!-- Inline drop confirmation (Step 1: destroys dropped item) -->
+          <div id="inventory-confirm-backdrop" class="inv-confirm-backdrop" hidden>
+            <div class="inv-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="inv-confirm-title">
+              <div id="inv-confirm-title" class="inv-confirm-title">Confirm Drop</div>
+              <p id="inventory-confirm-text" class="inv-confirm-text"></p>
+              <div class="inv-confirm-actions">
+                <button type="button" id="inventory-confirm-no" class="inv-btn ghost">Cancel</button>
+                <button type="button" id="inventory-confirm-yes" class="inv-btn danger">Drop Item</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="inventory-tooltip" class="inv-tooltip" role="tooltip" hidden></div>
+      </div>
+
+      <!-- Bottom-center: combat feedback, proc callout, player cast bar & 6 class + 1 racial ability bar -->
+      <div class="ability-dock">
+        <div id="proc-banner" class="proc-banner" role="status" hidden></div>
+        <div id="combat-error" class="combat-error" role="status" hidden></div>
+        <div id="player-cast-bar" class="cast-bar player-cast-bar" role="progressbar" aria-label="Spell cast progress" hidden>
+          <div id="player-cast-fill" class="cast-fill" style="width: 0%"></div>
+          <span id="player-cast-label" class="cast-label">Full Draw</span>
+          <span id="player-cast-time" class="cast-time mono">1.5s</span>
+        </div>
+        <div id="ability-bar" class="ability-bar" role="toolbar" aria-label="Class and racial abilities"></div>
+      </div>
+
+      <!-- Bottom-right: compact Flight toggle, mode switcher & live airspeed/altitude telemetry -->
+      <div id="flight-hud" class="flight-hud" aria-label="Flight controls">
+        <div id="cam-mode-badge" class="cam-mode-badge" hidden>1ST PERSON</div>
+        <div id="flight-telemetry" class="panel flight-telemetry" hidden>
+          <div class="flight-tele-head">
+            <span id="flight-mode-tag" class="flight-mode-tag">HOVER</span>
+            <span id="flight-alt-val" class="flight-alt-val mono">ALT 2m</span>
+          </div>
+          <div class="flight-bar-wrap" aria-label="Airspeed">
+            <div id="flight-speed-fill" class="flight-speed-fill" style="width: 45%"></div>
+            <span id="flight-speed-val" class="flight-bar-text mono">16.5 u/s</span>
+          </div>
+          <div id="flight-boost-wrap" class="flight-bar-wrap boost-bar" aria-label="Wingbeat cooldown" hidden>
+            <div id="flight-boost-fill" class="flight-boost-fill" style="width: 100%"></div>
+            <span id="flight-boost-val" class="flight-bar-text mono">Wingbeat READY</span>
+          </div>
+          <div id="flight-hint-line" class="flight-hint-line">
+            <kbd data-key-action="jump">Space</kbd> Up · <kbd data-key-action="descend">X</kbd> Down · <kbd>R-Drag</kbd> Pitch
+          </div>
+        </div>
+        <div class="panel flight-controls-row">
+          <button type="button" id="flight-toggle-btn" class="flight-btn" title="Take off / Land">
+            <kbd data-key-action="toggle_flight">V</kbd>
+            <span id="flight-toggle-label">Fly</span>
+          </button>
+          <button type="button" id="flight-mode-btn" class="flight-btn mode-btn" title="Switch between Hover (Traditional) and Glide (Momentum) flight">
+            <kbd data-key-action="toggle_flight_mode">G</kbd>
+            <span id="flight-mode-label">Hover</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom-left: compact controls hint -->
+      <div class="panel controls-hint">
+        <span><kbd data-key-summary="move">WASD</kbd> Move</span>
+        <span class="sep">·</span>
+        <span><kbd data-key-summary="strafe">Q/E</kbd> Strafe</span>
+        <span class="sep">·</span>
+        <span><kbd>L/R Drag</kbd> Look/Steer</span>
+        <span class="sep">·</span>
+        <span><kbd data-key-action="start_gathering">H</kbd> Gather</span>
+        <span class="sep">·</span>
+        <span><kbd data-key-action="start_fishing">F</kbd> Fish</span>
+        <span class="sep">·</span>
+        <span><kbd data-key-action="open_crafting">K</kbd> Craft</span>
+        <span class="sep">·</span>
+        <span><kbd>L+R</kbd> Run</span>
+        <span class="sep">·</span>
+        <span><span data-key-summary="abilities"><kbd>1</kbd>–<kbd>6</kbd></span> Cast</span>
+        <span class="sep">·</span>
+        <span><kbd data-key-action="racial_ability">R</kbd> Racial</span>
+        <span class="sep">·</span>
+        <span><kbd data-key-action="toggle_flight">V</kbd> Fly</span>
+        <span class="sep">·</span>
+        <span><kbd data-key-action="open_map">M</kbd> Map</span>
+        <span class="sep">·</span>
+        <span><kbd data-key-action="open_talents">N</kbd> Talents</span>
+        <span class="sep">·</span>
+        <span><kbd data-key-action="open_inventory">I</kbd> Inventory</span>
+        <span class="sep">·</span>
+        <span><kbd data-key-action="quest_log">L</kbd> Quests</span>
+      </div>
+
+      <!-- Zone title banner shown briefly whenever entering a map square -->
+      <div id="zone-banner" class="zone-banner" aria-live="polite" hidden>
+        <div id="zone-banner-name" class="zone-banner-name">Meadow Camp</div>
+        <div id="zone-banner-sub" class="zone-banner-sub">Dawnsworn Starting Camp</div>
+      </div>
+
+      <!-- Defeated / respawn countdown overlay -->
+      <div id="respawn-overlay" class="respawn-overlay" hidden>
+        <div class="panel respawn-card">
+          <h2 class="respawn-title">You Were Defeated</h2>
+          <p id="respawn-desc" class="respawn-desc">Respawning at your sanctuary in 4.5s…</p>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/client/main.js"></script>
+  </body>
+</html>
