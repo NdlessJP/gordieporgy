@@ -42,7 +42,9 @@ export function createFishingManager({ players, worldData, broadcastJson, sendJs
   rebuildSpots();
 
   function getSpot(spotId) {
-    return spots.get(spotId) || null;
+    if (spots.has(spotId)) return spots.get(spotId);
+    for (const [k,v] of spots) if (spotId.startsWith(k) || k.startsWith(spotId)) return v;
+    return null;
   }
 
   function findNearestSpotForPlayer(player, maxDist = FISHING.INTERACT_RANGE + 0.01) {

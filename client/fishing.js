@@ -19,6 +19,13 @@ export function createFishingSystem(opts) {
   const { sceneCtx, camera, world, network, input, showToast, showCombatError, getLocalEntity, entities } = opts;
   const worldData = getWorldData();
 
+  function getEntityPos(ent) {
+    if (!ent) return null;
+    const x = ent.renderX ?? ent.x ?? ent.state?.x ?? 0;
+    const z = ent.renderZ ?? ent.z ?? ent.state?.z ?? 0;
+    return { x, z };
+  }
+
   // --- Spot registry from scenery ---
   const fishingSpots = [];
   for (const sq of worldData.squares) {
@@ -605,7 +612,9 @@ export function createFishingSystem(opts) {
     // Not fishing: check nearest spot prompt
     const local = getLocalEntity();
     if (!local) { hidePrompt(); return; }
-    const nearest = getNearestSpot(local.x, local.z);
+    const pos = getEntityPos(local);
+    if (!pos) { hidePrompt(); return; }
+    const nearest = getNearestSpot(pos.x, pos.z);
     if (nearest) {
       const keyLabel = (input && input.getKeyLabel) ? input.getKeyLabel('start_fishing') : 'F';
       showPrompt(keyLabel);
@@ -635,7 +644,9 @@ export function createFishingSystem(opts) {
         return;
       }
       // Try start
-      const nearest = getNearestSpot(local.x, local.z);
+      const pos = getEntityPos(local);
+    if (!pos) { hidePrompt(); return; }
+    const nearest = getNearestSpot(pos.x, pos.z);
       if (!nearest) {
         // Not near spot, maybe still allow? Check server will validate
         showCombatError('No fishing spot nearby.');

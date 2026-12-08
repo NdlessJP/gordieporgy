@@ -148,6 +148,7 @@ const MAT = {
   barrelHoop: flatMat('#4a4e54', { roughness: 0.5, metalness: 0.5 }),
   netMat: flatMat('#d8c9a8', { roughness: 0.98 }),
   fishBlue: flatMat('#4fb0d6', { roughness: 0.85 }),
+  gatheringSelect: new THREE.MeshBasicMaterial({ color: '#4ade80', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
   fishingSpot: new THREE.MeshBasicMaterial({ color: '#60a5fa', transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }),
   fishingSpotInner: new THREE.MeshBasicMaterial({ color: '#93c5fd', transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }),
   fishingRod: flatMat('#8b5a2b', { roughness: 0.85 }),
@@ -1058,12 +1059,23 @@ function buildSceneryProp(item, ctx) {
     puff.scale.setScalar(leafScale);
     puff.castShadow = true;
     g.add(puff);
-    // Interaction ring at base
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 16), MAT.fishingSpot);
+    // Interaction ring at base (visible when selected)
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 16), MAT.gatherSelect || MAT.fishingSpot);
+    ring.name = 'gatherRing';
     ring.rotation.x = -Math.PI/2;
     ring.position.y = 0.04;
     ring.visible = false;
     g.add(ring);
+    // Invisible hitbox for raycasting (tall cylinder covering tree)
+    const hitbox = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 4.5, 6), new THREE.MeshBasicMaterial({ visible: false }));
+    hitbox.position.y = 1.8;
+    hitbox.userData.entityKind = 'gathering_node';
+    hitbox.userData.isGatheringHitbox = true;
+    hitbox.userData.nodeKind = kind;
+    // nodeId will be assigned after building (needs square + local)
+    // We store ref so buildSquareGroup can assign
+    g.userData.hitbox = hitbox;
+    g.add(hitbox);
     g.userData.isGatheringNode = true;
     g.userData.gatherRing = ring;
     g.userData.gatherPuff = puff;
@@ -1091,13 +1103,21 @@ function buildSceneryProp(item, ctx) {
     const fleck = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), new THREE.MeshStandardMaterial({ color: oreMat.color, emissive: oreMat.color, emissiveIntensity: 0.35 }));
     fleck.position.set(0.35, 0.7, 0.2);
     g.add(fleck);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 16), MAT.fishingSpot);
-    ring.rotation.x = -Math.PI/2;
-    ring.position.y = 0.04;
-    ring.visible = false;
-    g.add(ring);
+    const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 16), MAT.gatherSelect || MAT.fishingSpot);
+    ring2.name = 'gatherRing';
+    ring2.rotation.x = -Math.PI/2;
+    ring2.position.y = 0.04;
+    ring2.visible = false;
+    g.add(ring2);
+    const hitbox2 = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 2.2, 6), new THREE.MeshBasicMaterial({ visible: false }));
+    hitbox2.position.y = 0.75;
+    hitbox2.userData.entityKind = 'gathering_node';
+    hitbox2.userData.isGatheringHitbox = true;
+    hitbox2.userData.nodeKind = kind;
+    g.userData.hitbox = hitbox2;
+    g.add(hitbox2);
     g.userData.isGatheringNode = true;
-    g.userData.gatherRing = ring;
+    g.userData.gatherRing = ring2;
     g.userData.gatherRock = rockMesh;
     if (ctx && Array.isArray(ctx.gatheringNodes)) ctx.gatheringNodes.push(g);
     g.userData.nodeKind = kind;
@@ -1283,6 +1303,23 @@ function buildSquareGroup(sq, ctx) {
     const prop = buildSceneryProp(item, ctx);
     prop.position.set(item.x, 0, item.z);
     prop.rotation.y = item.rot || 0;
+    // Assign gathering nodeId to hitbox for raycast selection
+    if (prop.userData && prop.userData.isGatheringNode) {
+      const nodeId = `${sq.id}:${item.kind}:${item.x},${item.z}`;
+      prop.userData.nodeId = nodeId;
+      prop.userData.squareId = sq.id;
+      prop.userData.localX = item.x;
+      prop.userData.localZ = item.z;
+      prop.userData.worldX = sq.centerX + item.x;
+      prop.userData.worldZ = sq.centerZ + item.z;
+      if (prop.userData.hitbox) {
+        prop.userData.hitbox.userData.nodeId = nodeId;
+        prop.userData.hitbox.userData.squareId = sq.id;
+        prop.userData.hitbox.userData.worldX = sq.centerX + item.x;
+        prop.userData.hitbox.userData.worldZ = sq.centerZ + item.z;
+      }
+      if (prop.userData.gatherRing) prop.userData.gatherRing.userData.nodeId = nodeId;
+    }
     group.add(prop);
   }
 
@@ -1584,6 +1621,8 @@ export function createGameScene(container) {
     squareGroups,
     scenery: worldData, // kept alias for compatibility
     worldData,
+    gatheringNodes: buildCtx.gatheringNodes,
+    fishingSpots: buildCtx.fishingSpots,
     setSquareVisible,
     setDistanceCulling,
     setTargetRing,

@@ -16,12 +16,11 @@ export function createGatheringManager({ players, worldData, broadcastJson, send
   function rebuildNodes() {
     nodes.clear();
     const wd = worldData || getWorldData();
-    let counter = 0;
     for (const sq of wd.squares) {
       for (const item of sq.items) {
         const spec = getGatheringNodeSpec(item.kind);
         if (!spec) continue;
-        const id = `${sq.id}:${item.kind}:${item.x},${item.z}:${counter++}`;
+        const id = `${sq.id}:${item.kind}:${item.x},${item.z}`;
         const worldX = sq.centerX + item.x;
         const worldZ = sq.centerZ + item.z;
         nodes.set(id, {
@@ -42,7 +41,17 @@ export function createGatheringManager({ players, worldData, broadcastJson, send
   rebuildNodes();
 
   function getNode(nodeId) {
-    return nodes.get(nodeId) || null;
+    if (nodes.has(nodeId)) return nodes.get(nodeId);
+    // Fuzzy: try prefix match (old counter suffix)
+    for (const [k,v] of nodes) {
+      if (nodeId.startsWith(k) || k.startsWith(nodeId)) return v;
+    }
+    return null;
+  }
+  function getNodeByPrefix(prefix) {
+    if (nodes.has(prefix)) return nodes.get(prefix);
+    for (const [k,v] of nodes) if (prefix.startsWith(k) || k.startsWith(prefix)) return v;
+    return null;
   }
 
   function findNearestNodeForPlayer(player, maxDist = GATHERING.INTERACT_RANGE + 0.01) {
@@ -88,14 +97,17 @@ export function createGatheringManager({ players, worldData, broadcastJson, send
     // fishingManager is external, but we can check via players map flag? We'll allow server/index.js to block
 
     let node = null;
-    if (requestedNodeId && nodes.has(requestedNodeId)) {
-      node = nodes.get(requestedNodeId);
-      const dist = Math.hypot(node.worldX - player.state.x, node.worldZ - player.state.z);
-      if (dist > GATHERING.INTERACT_RANGE + 0.2) {
-        sendJson(player.ws, { type: MSG.ERROR, message: 'Too far from that resource.' });
-        return { ok: false };
+    if (requestedNodeId) {
+      node = getNode(requestedNodeId);
+      if (node) {
+        const dist = Math.hypot(node.worldX - player.state.x, node.worldZ - player.state.z);
+        if (dist > GATHERING.INTERACT_RANGE + 0.2) {
+          sendJson(player.ws, { type: MSG.ERROR, message: 'Too far from that resource.' });
+          return { ok: false };
+        }
       }
-    } else {
+    }
+    if (!node) {
       node = findNearestNodeForPlayer(player);
       if (!node) {
         sendJson(player.ws, { type: MSG.ERROR, message: 'No harvestable resource nearby.' });
@@ -212,6 +224,16 @@ export function createGatheringManager({ players, worldData, broadcastJson, send
     node.depletedUntil = Date.now() + GATHERING.RESPAWN_SECONDS * 1000;
     node.occupiedBy = null;
     playerGathering.delete(player.id);
+
+    // Notify all of depletion (for visuals)
+    broadcastJson({
+      type: MSG.COMBAT_EVENT,
+      kind: 'gathering_depleted',
+      nodeId: node.id,
+      kindNode: node.kind,
+      x: node.worldX,
+      z: node.worldZ,
+    });
 
     // Broadcast stop + floating text
     broadcastJson({

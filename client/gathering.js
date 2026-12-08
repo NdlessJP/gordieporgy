@@ -37,7 +37,17 @@ export function createGatheringSystem(opts) {
     }
   }
 
+  function getEntityPos(ent) {
+    if (!ent) return null;
+    // Server player entity uses renderX/renderZ, predicted uses x/z
+    const x = ent.renderX ?? ent.x ?? ent.state?.x ?? 0;
+    const z = ent.renderZ ?? ent.z ?? ent.state?.z ?? 0;
+    return { x, z };
+  }
+
   let localGathering = null; // { state:'gathering', nodeId, startAt, endsAt, progress }
+  const depletedNodes = new Set(); // ids that are depleted
+  let selectedNodeId = null;
   let promptVisible = false;
   let promptEl = null;
   let barEl = null;
@@ -67,6 +77,7 @@ export function createGatheringSystem(opts) {
     let best = null;
     let bestDist = GATHERING.INTERACT_RANGE + 0.001;
     for (const n of gatheringNodes) {
+      if (depletedNodes && depletedNodes.has(n.id)) continue;
       const d = Math.hypot(n.worldX - x, n.worldZ - z);
       if (d < bestDist) {
         bestDist = d;
@@ -76,13 +87,24 @@ export function createGatheringSystem(opts) {
     return best;
   }
 
+  function getNearestNodeIgnoringDepleted(x,z) {
+    let best = null;
+    let bestDist = GATHERING.INTERACT_RANGE + 0.001;
+    for (const n of gatheringNodes) {
+      const d = Math.hypot(n.worldX - x, n.worldZ - z);
+      if (d < bestDist) { bestDist = d; best = n; }
+    }
+    return best;
+  }
+
   function isGatheringActive() {
     return Boolean(localGathering && localGathering.state === 'gathering');
   }
 
-  function showPrompt(keyLabel) {
+  function showPrompt(keyLabel, nearest=null) {
     const label = keyLabel || 'H';
-    promptEl.innerHTML = `Press [<span style="color:#fde68a">${label}</span>] to Gather`;
+    const name = nearest ? ` ${nearest.spec ? nearest.spec.name : nearest.kind}` : '';
+    promptEl.innerHTML = `Press [<span style="color:#fde68a">${label}</span>] to Gather${name ? ' <span style="color:#fde68a">'+name+'</span>' : ''}`;
     promptEl.style.display = 'block';
     promptVisible = true;
   }
@@ -124,6 +146,16 @@ export function createGatheringSystem(opts) {
     localGathering = null;
     setBarVisible(false);
     hideShake();
+    if (msg && msg.nodeId) {
+      // Mark depleted for 45s visually until server respawn
+      setNodeVisible(msg.nodeId, false);
+      // Also try client id mapping
+      for (const gn of gatheringNodes) {
+        if (msg.nodeId.startsWith(gn.id) || gn.id === msg.nodeId) {
+          setNodeVisible(gn.id, false);
+        }
+      }
+    }
   }
 
   function handleCombatGathering(evt) {
@@ -135,9 +167,14 @@ export function createGatheringSystem(opts) {
       // Stop shake
       hideShake(evt.nodeId);
     } else if (evt.kind === 'gathering_respawn') {
-      // Node respawned — make visible again
+      // Node respawned — make visible again (handle both id formats)
       setNodeVisible(evt.nodeId, true);
+      for (const gn of gatheringNodes) {
+        if (evt.nodeId.startsWith(gn.id) || gn.id === evt.nodeId) setNodeVisible(gn.id, true);
+      }
       showToast('Resource respawned', '#4ade80');
+    } else if (evt.kind === 'gathering_depleted') {
+      setNodeVisible(evt.nodeId, false);
     }
   }
 
@@ -188,12 +225,108 @@ export function createGatheringSystem(opts) {
   }
 
   function setNodeVisible(nodeId, visible) {
-    // Depleted nodes are hidden / greyed - we can toggle opacity
-    // For simplicity, we don't hide, just show respawn toast
-    // Future: scale down or change color
+    if (visible) depletedNodes.delete(nodeId);
+    else depletedNodes.add(nodeId);
+    setNodeVisual(nodeId, visible);
+    // Also handle prefix-matched client ids
+    for (const gn of gatheringNodes) {
+      if (gn.id === nodeId) continue;
+      if (nodeId.startsWith(gn.id) || gn.id.startsWith(nodeId)) {
+        if (visible) depletedNodes.delete(gn.id);
+        else depletedNodes.add(gn.id);
+        setNodeVisual(gn.id, visible);
+      }
+    }
+  }
+
+  function setSelectedNode(nodeId) {
+    selectedNodeId = nodeId || null;
+    // Highlight ring
+    if (sceneCtx && sceneCtx.gatheringNodes) {
+      for (const g of sceneCtx.gatheringNodes) {
+        const isSel = g.userData.nodeId === selectedNodeId;
+        if (g.userData.gatherRing) g.userData.gatherRing.visible = isSel && !depletedNodes.has(g.userData.nodeId);
+        if (isSel) {
+          g.userData.wasSelected = true;
+        }
+      }
+    }
+  }
+  function clearSelection() { setSelectedNode(null); }
+
+  function syncDepletedFromSnapshot(nodes) {
+    if (!Array.isArray(nodes)) return;
+    // Build quick map of server depleted states keyed by base id
+    const serverMap = new Map();
+    for (const n of nodes) {
+      serverMap.set(n.id, n.depleted);
+      // Also store without counter suffix for prefix matching
+      const base = n.id.split(':').slice(0,3).join(':'); // squareId:kind:x,z  (no counter now, but keep compat)
+      if (!serverMap.has(base)) serverMap.set(base, n.depleted);
+    }
+    depletedNodes.clear();
+    for (const gn of gatheringNodes) {
+      let depleted = serverMap.get(gn.id);
+      if (depleted === undefined) {
+        // Try prefix match
+        for (const [k,v] of serverMap) if (k.startsWith(gn.id) || gn.id.startsWith(k)) { depleted = v; break; }
+      }
+      if (depleted) {
+        depletedNodes.add(gn.id);
+        setNodeVisual(gn.id, false);
+      } else {
+        depletedNodes.delete(gn.id);
+        setNodeVisual(gn.id, true);
+      }
+    }
+  }
+
+  function setNodeVisual(nodeId, visible) {
+    if (sceneCtx && sceneCtx.gatheringNodes) {
+      for (const g of sceneCtx.gatheringNodes) {
+        if (g.userData.nodeId === nodeId) {
+          // Toggle opacity on all meshes in group
+          const opacity = visible ? 1.0 : 0.25;
+          g.traverse((child) => {
+            if (child.isMesh && child.material && child.material.color) {
+              if (child.userData.isGatheringHitbox) return;
+              if (child.name === 'gatherRing') return;
+              // Keep ring handling separate
+              if (!child.material.transparent && opacity < 1) {
+                child.material.transparent = true;
+              }
+              child.material.opacity = opacity;
+              child.visible = visible ? true : false; // hide stump? Actually show depleted stump
+              if (!visible && child.material.opacity !== undefined) child.material.opacity = 0.25;
+            }
+          });
+          // Handle ring and foliage specifically
+          if (g.userData.gatherRing) g.userData.gatherRing.visible = false; // ring hidden when depleted, shown when selected
+          if (g.userData.gatherPuff) g.userData.gatherPuff.visible = visible;
+          if (g.userData.gatherRock) g.userData.gatherRock.visible = visible;
+          // For depleted, hide foliage/rock but keep trunk? For trees, hide puff only
+          if (!visible) {
+            if (g.userData.gatherPuff) g.userData.gatherPuff.visible = false;
+          }
+          g.visible = true; // keep group visible so hitbox still discoverable but prompt blocked
+          break;
+        }
+      }
+    }
   }
 
   function updatePromptAndCasting(timeSec, dt, localX, localZ) {
+    // Pulse selected ring
+    if (selectedNodeId && sceneCtx && sceneCtx.gatheringNodes) {
+      for (const g of sceneCtx.gatheringNodes) {
+        if (g.userData.nodeId === selectedNodeId && g.userData.gatherRing) {
+          const pulse = 0.75 + Math.sin(timeSec * 3.2) * 0.25;
+          g.userData.gatherRing.material.opacity = pulse;
+          g.userData.gatherRing.scale.setScalar(1.0 + Math.sin(timeSec*2.8)*0.04);
+          g.userData.gatherRing.visible = !depletedNodes.has(selectedNodeId);
+        }
+      }
+    }
     if (isGatheringActive()) {
       hidePrompt();
       // Update progress bar based on time
@@ -209,10 +342,17 @@ export function createGatheringSystem(opts) {
     }
     const local = getLocalEntity();
     if (!local) { hidePrompt(); return; }
-    const nearest = getNearestNode(local.x, local.z);
+    const pos = getEntityPos(local);
+    if (!pos) { hidePrompt(); return; }
+    const nearest = getNearestNode(pos.x, pos.z);
+    // Also check depletedNodes
+    if (nearest && depletedNodes.has(nearest.id)) {
+      hidePrompt();
+      return;
+    }
     if (nearest) {
-      const keyLabel = (input && input.getKeyLabel) ? input.getKeyLabel('start_gathering') : 'E';
-      showPrompt(keyLabel);
+      const keyLabel = (input && input.getKeyLabel) ? input.getKeyLabel('start_gathering') : 'H';
+      showPrompt(keyLabel, nearest);
     } else {
       hidePrompt();
     }
@@ -233,13 +373,33 @@ export function createGatheringSystem(opts) {
         showToast('Gathering cancelled');
         return;
       }
-      const nearest = getNearestNode(local.x, local.z);
-      if (!nearest) {
+      const pos = getEntityPos(local);
+      if (!pos) { showCombatError('No harvestable resource nearby.'); return; }
+      const nearest = selectedNodeId ? gatheringNodes.find(n=>n.id===selectedNodeId) : getNearestNode(pos.x, pos.z);
+      // If selected node is depleted or too far, fallback to nearest valid
+      let target = nearest;
+      if (selectedNodeId) {
+        const sel = gatheringNodes.find(n=>n.id===selectedNodeId);
+        if (sel) {
+          const d = Math.hypot(sel.worldX - pos.x, sel.worldZ - pos.z);
+          if (d <= GATHERING.INTERACT_RANGE + 0.2 && !depletedNodes.has(sel.id)) {
+            target = sel;
+          } else if (!nearest) {
+            showCombatError('Selected resource is too far. Move closer.');
+            return;
+          }
+        }
+      }
+      if (!target) {
         showCombatError('No harvestable resource nearby.');
         return;
       }
+      if (depletedNodes.has(target.id)) {
+        showCombatError('That resource is depleted. Try again in a few seconds.');
+        return;
+      }
       try {
-        network.send({ type: MSG.GATHERING_START, nodeId: nearest.id });
+        network.send({ type: MSG.GATHERING_START, nodeId: target.id });
       } catch (e) {}
     });
   }
@@ -248,6 +408,13 @@ export function createGatheringSystem(opts) {
   return {
     gatheringNodes,
     getNearestNode,
+    getSelectedNodeId: () => selectedNodeId,
+    setSelectedNode,
+    clearSelection,
+    getNearestNodeIgnoringDepleted,
+    syncDepletedFromSnapshot,
+    setNodeVisible,
+    depletedNodes,
     isGatheringActive,
     shouldBlockMovement: isGatheringActive,
     shouldBlockAbilities: isGatheringActive,

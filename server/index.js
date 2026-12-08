@@ -2176,6 +2176,9 @@ function tick() {
     snapshotMonsters.push(entry);
   }
 
+  // Gathering nodes depleted states for visuals (only send depleted ones sparse, but small payload so send all)
+  let gatheringNodesSnapshot = null;
+  try { gatheringNodesSnapshot = gatheringManager.getNodesForSnapshot(); } catch(e){}
   // Note: static fields (name, team, classId, appearance) are NEVER sent in snapshots
   broadcastJson({
     type: MSG.SNAPSHOT,
@@ -2183,6 +2186,7 @@ function tick() {
     t: now,
     players: snapshotPlayers,
     monsters: snapshotMonsters,
+    ...(gatheringNodesSnapshot ? { gatheringNodes: gatheringNodesSnapshot } : {}),
   });
 }
 

@@ -1866,6 +1866,19 @@ function handleCanvasTargetClick(clientX, clientY) {
   for (const p of entities.values()) {
     if (!p.isLocal && !p.dead) pickables.push(p.character.hitbox);
   }
+  // Gathering nodes hitboxes (click to select tree/vein)
+  const gatheringPickables = [];
+  if (world.gatheringNodes) {
+    for (const gn of world.gatheringNodes) {
+      if (gn.userData && gn.userData.hitbox) gatheringPickables.push(gn.userData.hitbox);
+    }
+  } else if (world.squaresRoot) {
+    // Fallback brute scan if not yet cached
+    world.squaresRoot.traverse((obj) => {
+      if (obj.userData && obj.userData.isGatheringHitbox) gatheringPickables.push(obj);
+    });
+  }
+  for (const h of gatheringPickables) pickables.push(h);
 
   const hits = raycaster.intersectObjects(pickables, false);
   if (hits.length > 0) {
@@ -1873,12 +1886,41 @@ function handleCanvasTargetClick(clientX, clientY) {
     if (hitData.entityKind === 'npc') {
       // Camp leaders cannot be targeted by abilities — clicking them opens dialog
       handleNpcClick(hitData.npcId);
+      if (gatheringSystem) gatheringSystem.clearSelection();
+      return;
+    }
+    if (hitData.entityKind === 'gathering_node' || hitData.isGatheringHitbox) {
+      // Select gathering node
+      const nodeId = hitData.nodeId;
+      if (nodeId && gatheringSystem) {
+        gatheringSystem.setSelectedNode(nodeId);
+        // If already selected same node, start gathering immediately
+        const already = gatheringSystem.getSelectedNodeId ? gatheringSystem.getSelectedNodeId() : null;
+        // Show feedback
+        const local = localId ? entities.get(localId) : null;
+        const node = gatheringSystem.gatheringNodes ? gatheringSystem.gatheringNodes.find(n=>n.id===nodeId) : null;
+        let distStr = '';
+        if (local && node) {
+          const pos = { x: local.renderX ?? local.x ?? 0, z: local.renderZ ?? local.z ?? 0 };
+          const d = Math.hypot(node.worldX - pos.x, node.worldZ - pos.z);
+          distStr = d <= 3.2 ? ' — press H to harvest' : ` — ${d.toFixed(1)}m away, move closer`;
+        }
+        showToast(`Selected ${hitData.nodeKind || 'resource'}${distStr}`, 'quest-toast');
+      }
+      // Don't clear combat target, but also don't set monster target
       return;
     }
     setSelectedTarget(hitData.entityId);
+    if (gatheringSystem) gatheringSystem.clearSelection();
   } else {
     setSelectedTarget(null);
+    if (gatheringSystem) gatheringSystem.clearSelection();
   }
+}
+
+function handleGatheringClick(nodeId, hitData) {
+  if (!gatheringSystem || !nodeId) return;
+  gatheringSystem.setSelectedNode(nodeId);
 }
 
 // ---------- Camp Leaders, Quest Markers, Dialog, Tracker & Quest Log ----------
@@ -3101,6 +3143,10 @@ const network = createNetworkClient({
 
   onSnapshot(msg) {
     if (!inWorld) return;
+    // Sync gathering depleted visuals (sparse, every tick)
+    if (msg && Array.isArray(msg.gatheringNodes) && gatheringSystem && typeof gatheringSystem.syncDepletedFromSnapshot === 'function') {
+      try { gatheringSystem.syncDepletedFromSnapshot(msg.gatheringNodes); } catch(e){}
+    }
     const snapTime = Number.isFinite(msg.t) ? msg.t : network.getEstimatedServerTime();
 
     for (const sp of msg.players) {
