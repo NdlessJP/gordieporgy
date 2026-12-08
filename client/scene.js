@@ -1067,7 +1067,7 @@ function buildSceneryProp(item, ctx) {
     ring.visible = false;
     g.add(ring);
     // Invisible hitbox for raycasting (tall cylinder covering tree)
-    const hitbox = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 4.5, 6), new THREE.MeshBasicMaterial({ visible: false }));
+    const hitbox = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 4.8, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false, color: 0x00ff00 }));
     hitbox.position.y = 1.8;
     hitbox.userData.entityKind = 'gathering_node';
     hitbox.userData.isGatheringHitbox = true;
@@ -1109,7 +1109,7 @@ function buildSceneryProp(item, ctx) {
     ring2.position.y = 0.04;
     ring2.visible = false;
     g.add(ring2);
-    const hitbox2 = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 2.2, 6), new THREE.MeshBasicMaterial({ visible: false }));
+    const hitbox2 = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 2.6, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false, color: 0x00ff00 }));
     hitbox2.position.y = 0.75;
     hitbox2.userData.entityKind = 'gathering_node';
     hitbox2.userData.isGatheringHitbox = true;

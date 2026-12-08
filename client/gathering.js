@@ -241,14 +241,38 @@ export function createGatheringSystem(opts) {
 
   function setSelectedNode(nodeId) {
     selectedNodeId = nodeId || null;
-    // Highlight ring
+    // Highlight ring + world target ring (green like friendly)
     if (sceneCtx && sceneCtx.gatheringNodes) {
       for (const g of sceneCtx.gatheringNodes) {
         const isSel = g.userData.nodeId === selectedNodeId;
-        if (g.userData.gatherRing) g.userData.gatherRing.visible = isSel && !depletedNodes.has(g.userData.nodeId);
-        if (isSel) {
-          g.userData.wasSelected = true;
+        if (g.userData.gatherRing) {
+          g.userData.gatherRing.visible = isSel && !depletedNodes.has(g.userData.nodeId);
+          if (isSel) g.userData.gatherRing.material.opacity = 0.95;
         }
+        if (isSel) g.userData.wasSelected = true;
+      }
+    }
+    // Also update world target ring for green selection feedback
+    if (selectedNodeId) {
+      const node = gatheringNodes.find(n=>n.id===selectedNodeId);
+      if (node && sceneCtx && typeof sceneCtx.setTargetRing === 'function') {
+        const depleted = depletedNodes.has(selectedNodeId);
+        if (depleted) {
+          sceneCtx.setTargetRing(false);
+        } else {
+          const rgb = node.spec && node.spec.color ? node.spec.color : '#4ade80';
+          sceneCtx.setTargetRing(true, node.worldX, node.worldZ, 1.15, '#4ade80', null);
+        }
+      }
+    } else {
+      // Clear target ring only if no combat target selected
+      if (sceneCtx && typeof sceneCtx.setTargetRing === 'function') {
+        // Don't clear if combat target exists - leave to main.js tick
+        // For now clear gathering ring
+        try {
+          const hasCombatTarget = typeof getSelectedCombatTarget === 'function' && getSelectedCombatTarget();
+          if (!hasCombatTarget) sceneCtx.setTargetRing(false);
+        } catch(e) { sceneCtx.setTargetRing(false); }
       }
     }
   }
@@ -405,6 +429,7 @@ export function createGatheringSystem(opts) {
   }
   bindInput();
 
+  function _getGathering(){ return localGathering; }
   return {
     gatheringNodes,
     getNearestNode,
@@ -415,6 +440,7 @@ export function createGatheringSystem(opts) {
     syncDepletedFromSnapshot,
     setNodeVisible,
     depletedNodes,
+    _getGathering,
     isGatheringActive,
     shouldBlockMovement: isGatheringActive,
     shouldBlockAbilities: isGatheringActive,

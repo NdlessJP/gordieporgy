@@ -1890,31 +1890,64 @@ function handleCanvasTargetClick(clientX, clientY) {
       return;
     }
     if (hitData.entityKind === 'gathering_node' || hitData.isGatheringHitbox) {
-      // Select gathering node
+      // Harvestable - treat like enemy targeting: clear combat target, select gathering
       const nodeId = hitData.nodeId;
-      if (nodeId && gatheringSystem) {
-        gatheringSystem.setSelectedNode(nodeId);
-        // If already selected same node, start gathering immediately
-        const already = gatheringSystem.getSelectedNodeId ? gatheringSystem.getSelectedNodeId() : null;
-        // Show feedback
-        const local = localId ? entities.get(localId) : null;
-        const node = gatheringSystem.gatheringNodes ? gatheringSystem.gatheringNodes.find(n=>n.id===nodeId) : null;
-        let distStr = '';
-        if (local && node) {
-          const pos = { x: local.renderX ?? local.x ?? 0, z: local.renderZ ?? local.z ?? 0 };
-          const d = Math.hypot(node.worldX - pos.x, node.worldZ - pos.z);
-          distStr = d <= 3.2 ? ' — press H to harvest' : ` — ${d.toFixed(1)}m away, move closer`;
+      if (nodeId) {
+        // Depleted check - if depleted, show message and don't select
+        const nodeData = gatheringSystem ? gatheringSystem.gatheringNodes.find(n=>n.id===nodeId) : null;
+        const isDepleted = gatheringSystem && gatheringSystem.depletedNodes && gatheringSystem.depletedNodes.has(nodeId);
+        if (isDepleted) {
+          showCombatError('That resource is depleted. It will respawn soon.');
+          showToast('Depleted — respawns in ~45s', 'quest-warn');
+          return;
         }
-        showToast(`Selected ${hitData.nodeKind || 'resource'}${distStr}`, 'quest-toast');
+        // Double-click or clicking already selected within range instantly starts gathering
+        const prevSel = gatheringSystem ? gatheringSystem.getSelectedNodeId() : null;
+        const nowMs = performance.now();
+        const isDoubleClick = prevSel === nodeId && (nowMs - (window._lastGatherClickMs||0) < 400);
+        window._lastGatherClickMs = nowMs;
+        window._lastGatherClickId = nodeId;
+
+        if (gatheringSystem) gatheringSystem.setSelectedNode(nodeId);
+        setSelectedTarget(null); // clear combat target so gathering panel can show
+
+        // Show feedback + distance
+        const local = localId ? entities.get(localId) : null;
+        let d = Infinity;
+        let distStr = '';
+        if (local && nodeData) {
+          const pos = { x: local.renderX ?? local.x ?? 0, z: local.renderZ ?? local.z ?? 0 };
+          d = Math.hypot(nodeData.worldX - pos.x, nodeData.worldZ - pos.z);
+          distStr = d <= 3.2 ? ' — press [H] to harvest' : ` — ${d.toFixed(1)}m away, move closer`;
+        }
+        const label = nodeData ? (nodeData.spec ? nodeData.spec.name : hitData.nodeKind) : (hitData.nodeKind || 'resource');
+        if (isDoubleClick && d <= 3.2) {
+          // Instant harvest on double-click
+          try { if (gatheringSystem && !gatheringSystem.isGatheringActive()) network.send({ type: MSG.GATHERING_START, nodeId }); } catch(e){}
+          showToast(`Harvesting ${label}...`, 'quest-toast');
+        } else {
+          showToast(`Selected ${label}${distStr}`, 'quest-toast');
+        }
       }
-      // Don't clear combat target, but also don't set monster target
       return;
     }
-    setSelectedTarget(hitData.entityId);
+    // Combat target selected - clear gathering selection
+    if (hitData.entityId) {
+      setSelectedTarget(hitData.entityId);
+    } else {
+      setSelectedTarget(null);
+    }
     if (gatheringSystem) gatheringSystem.clearSelection();
   } else {
     setSelectedTarget(null);
     if (gatheringSystem) gatheringSystem.clearSelection();
+    // Also clear gathering target ring if no combat target
+    // gatheringSystem.clearSelection already clears, but ensure world ring cleared if no combat target
+    if (!selectedTargetId && world && typeof world.setTargetRing === 'function') {
+      // Let gathering clear handle it; if no gathering selected, clear
+      const gSel = gatheringSystem ? gatheringSystem.getSelectedNodeId() : null;
+      if (!gSel) world.setTargetRing(false);
+    }
   }
 }
 
@@ -2737,15 +2770,65 @@ function updateCombatHUD(nowMs) {
     respawnOverlay.hidden = true;
   }
 
-  // Target frame, cast bar, rear-arc flank indicator & ground selection ring
-  const target = getTargetEntity();
-  let hostileTargetCasting = false;
-  if (!target || target.dead) {
-    if (selectedTargetId !== null) setSelectedTarget(null);
-    targetPanel.hidden = true;
+  // --- Gathering node target panel (like enemy) ---
+  const gatheringSelId = gatheringSystem ? gatheringSystem.getSelectedNodeId() : null;
+  const gatheringNode = gatheringSelId ? gatheringSystem.gatheringNodes.find(n=>n.id===gatheringSelId) : null;
+  const hasGatheringTarget = Boolean(gatheringNode && !target);
+  if (hasGatheringTarget) {
+    const local = localEnt;
+    const dist = local ? Math.hypot(gatheringNode.worldX - local.renderX, gatheringNode.worldZ - local.renderZ) : 0;
+    const isDepleted = gatheringSystem.depletedNodes && gatheringSystem.depletedNodes.has(gatheringSelId);
+    const canGather = dist <= 3.2 && !isDepleted && !local.dead;
+    const lvlReq = gatheringNode.spec ? gatheringNode.spec.levelReq : 1;
+    const prof = gatheringNode.spec ? gatheringNode.spec.profession : '';
+    const lvlOk = (()=>{ try{ const st = professionState && professionState[prof]; return st ? st.level >= lvlReq : true; } catch(e){ return true; }})();
+
+    targetPanel.hidden = false;
+    targetNameEl.textContent = gatheringNode.spec ? gatheringNode.spec.name : gatheringNode.kind;
+    targetDistEl.textContent = isDepleted ? 'Depleted' : `${dist.toFixed(1)}m`;
+    targetBadgeEl.textContent = isDepleted ? 'Depleted' : (lvlOk ? `${prof} Lv.${lvlReq} ${canGather ? '● Ready' : '○ Move closer'}` : `Need ${prof} Lv.${lvlReq}`);
+    targetBadgeEl.className = `target-badge ${isDepleted ? '' : (canGather ? 'ally' : 'hostile')}`;
+    // Use gathering ring green/blue
+    if (isDepleted) {
+      world.setTargetRing(false);
+    } else {
+      world.setTargetRing(true, gatheringNode.worldX, gatheringNode.worldZ, 1.15, canGather ? '#4ade80' : '#a3a3a3', null);
+    }
+    // HP bar shows gathering progress or depleted
+    targetHpFill.className = 'res-fill hp-fill ally';
+    targetMpWrap.hidden = true;
+    targetCastWrap.hidden = true;
     if (targetRearBadge) targetRearBadge.hidden = true;
-    if (targetCastWrap) targetCastWrap.hidden = true;
-    world.setTargetRing(false);
+    // Fill shows distance closeness + gathering channel progress if active
+    if (gatheringSystem.isGatheringActive && gatheringSystem.isGatheringActive()) {
+      // If gathering, show channel progress in target HP bar
+      // Use localGathering progress (we expose via getter)
+      let prog = 0;
+      try { const lg = gatheringSystem._getGathering ? gatheringSystem._getGathering() : null; if (lg && lg.state==='gathering') { const tot=4000; const el=Date.now()-lg.startAt; prog=Math.min(1, el/tot); } } catch(e){}
+      targetHpFill.style.width = `${prog*100}%`;
+      targetHpText.textContent = `Gathering ${Math.round(prog*100)}%`;
+    } else {
+      const pct = isDepleted ? 0 : Math.max(0, Math.min(100, 100 - (dist/8)*100));
+      targetHpFill.style.width = `${pct}%`;
+      targetHpText.textContent = isDepleted ? 'Respawns in ~45s' : (canGather ? 'Press [H] to harvest' : `${dist.toFixed(1)}m — move within 3m`);
+    }
+    targetEffectsEl.innerHTML = isDepleted ? '<span style="font-size:11px;color:#f87171">Depleted — will regrow</span>' : `<span style="font-size:11px;color:${canGather ? '#4ade80' : '#a3a3a3'}">${canGather ? 'Click again or press H' : 'Approach to harvest'}</span>`;
+    // No further target handling - skip combat target block
+  } else if (!target || target.dead) {
+    if (selectedTargetId !== null) setSelectedTarget(null);
+    // If we have gathering selected, keep its ring; else clear
+    const hasGathering = Boolean(gatheringNode);
+    if (!hasGathering) {
+      targetPanel.hidden = true;
+      if (targetRearBadge) targetRearBadge.hidden = true;
+      if (targetCastWrap) targetCastWrap.hidden = true;
+      world.setTargetRing(false);
+      // Clear stale gathering effect text
+      if (targetEffectsEl) targetEffectsEl.innerHTML = '';
+    } else {
+      // We already handled gathering above, this branch shouldn't happen
+      targetPanel.hidden = false;
+    }
   } else {
     targetPanel.hidden = false;
     const hostile = isHostileToLocal(target);
