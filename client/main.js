@@ -1920,6 +1920,8 @@ function handleCanvasTargetClick(clientX, clientY) {
         } else {
           showToast(`Selected ${label}${distStr}`, 'quest-toast');
         }
+        // Clear combat target so gathering panel takes over (like enemy)
+        setSelectedTarget(null);
       }
       return;
     }
@@ -2753,7 +2755,45 @@ function updateCombatHUD(nowMs) {
   // Target frame, cast bar, rear-arc flank indicator & ground selection ring
   const target = getTargetEntity();
   let hostileTargetCasting = false;
-  if (!target || target.dead) {
+
+  // --- Gathering node selected (enemy-style panel) — only when no combat target ---
+  const _gatherSelId = gatheringSystem ? gatheringSystem.getSelectedNodeId() : null;
+  const _gatherNode = _gatherSelId ? gatheringSystem.gatheringNodes.find(n=>n.id===_gatherSelId) : null;
+  const _hasGatherTarget = Boolean(_gatherNode && (!target || target.dead));
+  if (_hasGatherTarget) {
+    const gDist = Math.hypot(_gatherNode.worldX - localEnt.renderX, _gatherNode.worldZ - localEnt.renderZ);
+    const gDepleted = gatheringSystem.depletedNodes && gatheringSystem.depletedNodes.has(_gatherSelId);
+    const gCanGather = gDist <= 3.2 && !gDepleted && !localEnt.dead;
+    const gLvlReq = _gatherNode.spec ? _gatherNode.spec.levelReq : 1;
+    const gProf = _gatherNode.spec ? _gatherNode.spec.profession : '';
+    const gLvlOk = (()=>{ try{ const st = professionState && professionState[gProf]; return st ? st.level >= gLvlReq : true; } catch(e){ return true; }})();
+    const gName = _gatherNode.spec ? _gatherNode.spec.name : _gatherNode.kind;
+    targetPanel.hidden = false;
+    targetNameEl.textContent = gName;
+    targetDistEl.textContent = gDepleted ? 'Depleted' : `${gDist.toFixed(1)}m`;
+    targetBadgeEl.textContent = gDepleted ? 'Depleted' : (gLvlOk ? `${gProf} Lv.${gLvlReq} ${gCanGather ? '● Ready' : '○ Move closer'}` : `Need ${gProf} Lv.${gLvlReq}`);
+    targetBadgeEl.className = `target-badge ${gDepleted ? '' : (gCanGather ? 'ally' : 'hostile')}`;
+    targetHpFill.className = 'res-fill hp-fill ally';
+    targetMpWrap.hidden = true;
+    if (targetRearBadge) targetRearBadge.hidden = true;
+    if (targetCastWrap) targetCastWrap.hidden = true;
+    // HP bar shows gathering progress if active
+    if (gatheringSystem.isGatheringActive && gatheringSystem.isGatheringActive()) {
+      let prog = 0;
+      try { const lg = gatheringSystem._getGathering ? gatheringSystem._getGathering() : null; if (lg && lg.state==='gathering') { const tot=4000; const el=Date.now()-lg.startAt; prog=Math.min(1, el/tot); } } catch(e){}
+      targetHpFill.style.width = `${Math.min(100, prog*100)}%`;
+      targetHpText.textContent = `Gathering ${Math.round(prog*100)}%`;
+      world.setTargetRing(true, _gatherNode.worldX, _gatherNode.worldZ, 1.18, '#4ade80', null);
+    } else {
+      const pct = gDepleted ? 0 : Math.max(0, Math.min(100, 100 - (gDist/8)*100));
+      targetHpFill.style.width = `${pct}%`;
+      targetHpText.textContent = gDepleted ? 'Respawns ~45s' : (gCanGather ? 'Press [H] to harvest' : `${gDist.toFixed(1)}m — move within 3m`);
+      if (gDepleted) world.setTargetRing(false);
+      else world.setTargetRing(true, _gatherNode.worldX, _gatherNode.worldZ, 1.15, gCanGather ? '#4ade80' : '#a3a3a3', null);
+    }
+    targetEffectsEl.innerHTML = gDepleted ? '<span style="font-size:11px;color:#f87171">Depleted — will regrow</span>' : `<span style="font-size:11px;color:${gCanGather ? '#4ade80' : '#a3a3a3'}">${gCanGather ? 'Click again or press H' : 'Approach to harvest'}</span>`;
+    renderEffectsRow(targetEffectsEl, []);
+  } else if (!target || target.dead) {
     if (selectedTargetId !== null) setSelectedTarget(null);
     targetPanel.hidden = true;
     if (targetRearBadge) targetRearBadge.hidden = true;
