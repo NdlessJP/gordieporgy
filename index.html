@@ -288,6 +288,22 @@
           <div id="target-effects" class="effects-row" aria-label="Target active effects"></div>
         </div>
 
+        <div id="gathering-panel" class="panel target-panel gathering-panel" hidden>
+          <div class="target-header">
+            <span id="gathering-name" class="target-name">Oak Tree</span>
+            <span id="gathering-badge" class="target-badge ally">Timbering Lv.1 ● Ready</span>
+            <span id="gathering-dist" class="target-dist mono">2.3m</span>
+            <button type="button" id="gathering-clear-btn" class="target-clear-btn" title="Clear gathering target (Esc)">×</button>
+          </div>
+          <div class="resource-bars">
+            <div class="res-bar hp-bar">
+              <div id="gathering-hp-fill" class="res-fill hp-fill" style="width: 60%"></div>
+              <span id="gathering-hp-text" class="res-text mono">Press [H] to harvest</span>
+            </div>
+          </div>
+          <div id="gathering-effects" class="effects-row" aria-label="Gathering target info"></div>
+        </div>
+
         <div id="reconnect-banner" class="reconnect-banner" hidden>
           Connection lost — attempting to reconnect…
         </div>

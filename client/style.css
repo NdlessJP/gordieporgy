@@ -992,6 +992,23 @@ body {
   color: #fff;
 }
 
+.gathering-panel {
+  margin-top: 8px;
+  border-color: rgba(74, 222, 128, 0.45);
+  border-width: 1px;
+  min-width: 248px;
+  max-width: 320px;
+}
+.gathering-panel .target-badge.ally {
+  background: rgba(74, 222, 128, 0.22);
+  border-color: rgba(74, 222, 128, 0.55);
+  color: #dcfce7;
+}
+.gathering-panel .res-fill.hp-fill {
+  background: linear-gradient(90deg, #22c55e, #4ade80);
+}
+
+
 .roster-item.clickable {
   cursor: pointer;
   border-radius: 5px;
