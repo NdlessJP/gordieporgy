@@ -1587,21 +1587,8 @@ export function createGameScene(container) {
   scene.add(sun);
   scene.add(sun.target);
 
-  // Subtle distant ground skirt beneath outer cliffs so horizon blends smoothly into fog
+  // ground skirt removed — was flat green plane extending past world border (-0.35) and covering deformed terrain valleys
   const { bounds } = worldData;
-  const spanX = bounds.maxX - bounds.minX;
-  const spanZ = bounds.maxZ - bounds.minZ;
-  const midX = (bounds.minX + bounds.maxX) * 0.5;
-  const midZ = (bounds.minZ + bounds.maxZ) * 0.5;
-
-  const skirtMat = flatMat('#4a6650', { roughness: 1 });
-  const skirt = new THREE.Mesh(
-    new THREE.PlaneGeometry(spanX + 520, spanZ + 520),
-    skirtMat,
-  );
-  skirt.rotation.x = -Math.PI / 2;
-  skirt.position.set(midX, -0.35, midZ);
-  scene.add(skirt);
 
   // Build every registered map square inside its own THREE.Group
   const squaresRoot = new THREE.Group();
