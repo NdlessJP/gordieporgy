@@ -3077,6 +3077,8 @@ function reconcileLocalPlayer(serverPlayer) {
   const oldX = predicted.x;
   const oldY = predicted.y;
   const oldZ = predicted.z;
+  const oldYaw = predicted.yaw;
+  const oldVx = predicted.vx;
 
   const reconciled = {
     x: serverPlayer.x,
@@ -3128,31 +3130,33 @@ function reconcileLocalPlayer(serverPlayer) {
   const dz = oldZ - reconciled.z;
   const errDist = Math.hypot(dx, dy, dz);
   _dbgLastErr = errDist; _dbgSnapCount++;
-  if(errDist > 0.25){
-    _dbgTeleportCount += errDist > 0.8 ? 1 : 0;
-    // dump pending seq range for diagnosis
+  // Log with yaw diff and moveOpts for safe-zone diagnosis
+  if(errDist > 0.22){
+    _dbgTeleportCount += errDist > 0.7 ? 1 : 0;
     const pendSeqs = pendingInputs.length ? `${pendingInputs[0].seq}..${pendingInputs[pendingInputs.length-1].seq}` : 'empty';
-    console.warn(`[move] err=${errDist.toFixed(3)} from ${oldX.toFixed(2)},${oldZ.toFixed(2)}→${reconciled.x.toFixed(2)},${reconciled.z.toFixed(2)} srv=${serverPlayer.x.toFixed(2)},${serverPlayer.z.toFixed(2)} pend=${pendingInputs.length}(${pendSeqs}) srvSeq=${serverPlayer.seq} off=${reconcileOffset.x.toFixed(2)},${reconcileOffset.z.toFixed(2)} yawErr=${(wrapAngle(oldX-reconciled.x)).toFixed(2)} steer=${input.getMouseState().isSteering}`);
+    const yawDiff = wrapAngle((oldYaw||0) - reconciled.yaw);
+    const mo = moveOpts || getLocalMoveOptions();
+    console.warn(`[move] err=${errDist.toFixed(3)} from ${oldX.toFixed(2)},${oldZ.toFixed(2)}→${reconciled.x.toFixed(2)},${reconciled.z.toFixed(2)} srv=${serverPlayer.x.toFixed(2)},${serverPlayer.z.toFixed(2)} pend=${pendingInputs.length}(${pendSeqs}) srvSeq=${serverPlayer.seq} off=${reconcileOffset.x.toFixed(2)},${reconcileOffset.z.toFixed(2)} yawDiff=${yawDiff.toFixed(3)} steer=${input.getMouseState().isSteering} canMove=${mo.canMove} spdMul=${(mo.speedMultiplier||0).toFixed(2)} srvYaw=${serverPlayer.yaw.toFixed(2)} oldYaw=${(oldYaw||0).toFixed(2)} vx=${(oldVx||0).toFixed(2)}/${serverPlayer.vx}` );
   }
 
-  // Only snap hard on real teleports (>3.2); otherwise smooth
-  if (errDist > 3.2) {
-    reconcileOffset.x = 0;
-    reconcileOffset.y = 0;
-    reconcileOffset.z = 0;
+  // Snap only on huge errors (dash/blink/respawn); otherwise distribute correction over ~400ms so 1m error is not a teleport
+  if (errDist > 3.8) {
+    reconcileOffset.x = 0; reconcileOffset.y = 0; reconcileOffset.z = 0;
     prevPredicted = { ...reconciled };
+  } else if (errDist < 0.06) {
+    // tiny jitter — absorb without visual correction
+    predicted = reconciled;
+    // keep prevPredicted as is for smooth interpolation
   } else {
-    // clamp per-frame correction to avoid visible pop when err ~1.0 (e.g. leaving safe zone)
-    const clamp = 1.2;
-    const cx = Math.max(-clamp, Math.min(clamp, dx));
-    const cy = Math.max(-clamp, Math.min(clamp, dy));
-    const cz = Math.max(-clamp, Math.min(clamp, dz));
-    prevPredicted.x -= cx;
-    prevPredicted.y -= cy;
-    prevPredicted.z -= cz;
-    reconcileOffset.x += cx;
-    reconcileOffset.y += cy;
-    reconcileOffset.z += cz;
+    // Spread correction: only apply 35% immediately to offset, rest via next reconciles — feels like slight rubber-band not teleport
+    const k = 0.35; // fraction applied this frame
+    reconcileOffset.x += dx * k;
+    reconcileOffset.y += dy * k;
+    reconcileOffset.z += dz * k;
+    // Adjust prevPredicted partially so sub-tick interpolation does not snap
+    prevPredicted.x -= dx * (1 - k) * 0.5;
+    prevPredicted.y -= dy * (1 - k) * 0.5;
+    prevPredicted.z -= dz * (1 - k) * 0.5;
   }
 
   // Only adopt server yaw when no unacked turning/steering inputs remain
@@ -4214,8 +4218,8 @@ function animate(nowMs) {
   lastLocalFlightMode = predicted.flightMode;
   lastLocalBoostCd = predicted.boostCd || 0;
 
-  // 2. Smoothly decay small reconciliation corrections
-  const decay = Math.exp(-16 * dt);
+  // 2. Smoothly decay small reconciliation corrections — slower decay (6 vs 16) spreads 1m correction over ~400ms not instant pop
+  const decay = Math.exp(-6 * dt);
   reconcileOffset.x *= decay;
   reconcileOffset.y *= decay;
   reconcileOffset.z *= decay;
