@@ -1370,12 +1370,13 @@ function buildSquareGroup(sq, ctx) {
   ctx.ownedMaterials.push(groundMat);
   let groundGeo;
   if(WORLD.ELEVATION && WORLD.ELEVATION.enabled){
-    const segs = 40;
+    const segs = 32;
     const tmp = new THREE.PlaneGeometry(size, size, segs, segs);
     const pos = tmp.attributes.position;
     for(let i=0;i<pos.count;i++){
       const lx = pos.getX(i), lz = pos.getY(i);
       // Plane Y becomes -world Z after rotation.x=-PI/2, so sample with -lz
+      // Use baked chunk heights (getGroundHeight delegates to shared/terrain.js)
       pos.setZ(i, getGroundHeight(sq.centerX + lx, sq.centerZ - lz));
     }
     const deformed = tmp.toNonIndexed();

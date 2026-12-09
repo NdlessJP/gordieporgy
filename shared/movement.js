@@ -15,8 +15,9 @@
  *   (> 0 looking UP into the sky, < 0 diving DOWN toward the ground).
  */
 
-import { FLIGHT, FLIGHT_MODES, PLAYER } from './constants.js';
+import { FLIGHT, FLIGHT_MODES, PLAYER, WORLD } from './constants.js';
 import { clampPositionToWorld, getCollidersNear, getWorldData } from './world.js';
+import { getTerrainNormal, isTerrainSteep } from './terrain.js';
 
 export function wrapAngle(rad) {
   if (!Number.isFinite(rad)) return 0;
@@ -115,6 +116,37 @@ export function resolveWorldCollisions(
     }
   }
 
+  // Slope blocking: when grounded, prevent walking up walls (>~43deg)
+  try{
+    if((state.y||0) < 0.5){
+      const maxSlope = WORLD.ELEVATION?.maxSlope ?? 0.95;
+      const nextNormal = getTerrainNormal(state.x, state.z);
+      if(nextNormal.slope >= maxSlope){
+        // project velocity away from uphill, slide along contour
+        const dx = state.x - prevX, dz = state.z - prevZ;
+        const len = Math.hypot(dx, dz);
+        if(len > 1e-6){
+          // block movement that goes uphill: if next higher than prev by threshold, revert X/Z
+          // cheaper: just revert and slide
+          const n = nextNormal;
+          // normalXZ pushback
+          const dot = (dx*n.x + dz*n.z);
+          if(dot < 0){ // moving into slope
+            const pushX = n.x * dot;
+            const pushZ = n.z * dot;
+            state.x -= pushX * 1.1;
+            state.z -= pushZ * 1.1;
+          } else {
+            // still steep, revert
+            state.x = prevX;
+            state.z = prevZ;
+          }
+        } else {
+          state.x = prevX; state.z = prevZ;
+        }
+      }
+    }
+  }catch(e){}
   return clampPositionToWorld(state, prevX, prevZ, radius, worldData);
 }
 

@@ -23,6 +23,7 @@ import {
   validateAppearance,
 } from './constants.js';
 import { MAP_SQUARES } from './squares/index.js';
+import { ensureTerrain, getTerrainHeight, getTerrainNormal } from './terrain.js';
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -87,40 +88,10 @@ function pathCenterZ(worldX){
 export function getGroundHeight(worldX, worldZ){
   const E = WORLD.ELEVATION;
   if(!E || !E.enabled) return 0;
-  // Large rolling base
-  let h = fbm(worldX*E.frequency, worldZ*E.frequency, E.octaves, E.lacunarity, E.persistence, 1) * E.amplitude;
-  // Ridge boost for valleys
-  const ridge = 1 - Math.abs(fbm(worldX*0.005, worldZ*0.005, 2, 2, 0.5, 1));
-  h += ridge*ridge*5;
-  // Terrace plateaus every terraceStep meters (Hordes flats)
-  if(h > 4 && E.terraceStep > 0.1){
-    const terrace = Math.floor((h-4)/E.terraceStep)*E.terraceStep + 4;
-    const frac = (h - terrace)/E.terraceStep;
-    const blend = (frac*frac*(3-2*frac)); // smoothstep
-    const t = blend*E.terraceBlend + (1-E.terraceBlend);
-    h = lerp(terrace, h, t*0.55 + 0.45);
-  }
-  // Flatten sinusoidal path
-  const dPath = Math.abs(worldZ - pathCenterZ(worldX));
-  if(dPath < E.pathHalfWidth + 2.4){
-    const pathH = 1.2 + fbm(worldX*0.03, worldZ*0.03, 2, 2, 0.5, 1)*0.6;
-    const blend = 1 - Math.max(0, Math.min(1, (dPath - (E.pathHalfWidth-1.2)) / 2.4));
-    const s = blend*blend*(3-2*blend);
-    h = lerp(h, pathH, s*0.92);
-  }
-  // Angular outer border cliffs
-  const bounds = getWorldBoundsApprox();
-  if(bounds){
-    const dx = Math.max(0, Math.abs(worldX) - (bounds.halfX - E.borderWidth));
-    const dz = Math.max(0, Math.abs(worldZ) - (bounds.halfZ - E.borderWidth));
-    const edge = Math.max(dx, dz);
-    if(edge > 0){
-      const t = Math.min(1, edge / E.borderWidth);
-      const steep = Math.pow(t*t*(3-2*t), 1.85);
-      const jag = fbm(worldX*0.018, worldZ*0.018, 2, 2, 0.5, 1)*3 + fbm(worldX*0.04, worldZ*0.04, 2, 2, 0.5, 1)*1.2;
-      h += steep * E.borderHeight + t*4 + jag * t * 0.6;
-    }
-  }
+  // Prefer baked chunk terrain for mesh/physics consistency
+  const h = getTerrainHeight(worldX, worldZ);
+  // getTerrainHeight returns 0 when disabled, else baked value (or fallback FBM)
+  // If terrain not yet baked, it already falls back to FBM internally
   return h;
 }
 // Approximate world bounds for border calc before full world built (cached)
@@ -143,13 +114,15 @@ function getWorldBoundsApprox(){
   return { halfX: 400, halfZ: 400 };
 }
 export function getGroundNormal(worldX, worldZ, eps=0.6){
+  try{
+    return getTerrainNormal(worldX, worldZ, eps);
+  }catch(e){}
   const hL = getGroundHeight(worldX-eps, worldZ);
   const hR = getGroundHeight(worldX+eps, worldZ);
   const hD = getGroundHeight(worldX, worldZ-eps);
   const hU = getGroundHeight(worldX, worldZ+eps);
   const dx = (hR - hL)/(2*eps);
   const dz = (hU - hD)/(2*eps);
-  // normal = (-dx, 1, -dz).normalized
   const len = Math.hypot(dx, 1, dz);
   return { x: -dx/len, y: 1/len, z: -dz/len, slope: Math.hypot(dx, dz) };
 }
@@ -792,6 +765,8 @@ export function buildWorldFromSquares(squareDefs = MAP_SQUARES) {
     };
   }
 
+  // Bake chunk heightmaps for deterministic mesh/physics parity
+  try{ ensureTerrain(squares); }catch(e){}
   return {
     squares,
     byId,
