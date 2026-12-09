@@ -1365,33 +1365,22 @@ function buildSquareGroup(sq, ctx) {
   const size = WORLD.SQUARE_SIZE;
   const half = WORLD.SQUARE_HALF;
 
-  // 1. Deformed square ground plane — layered simplex elevation (Hordes.io style)
+  // 1. Ground plane — flat while elevation hotfix disabled, deformed when enabled
   const groundMat = flatMat(sq.groundColor, { roughness: 0.96 });
   ctx.ownedMaterials.push(groundMat);
-  const segs = 40; // 40×40 quads per square → ~3k tris, smooth hills
-  const groundGeo = new THREE.PlaneGeometry(size, size, segs, segs);
-  // Displace Y in world space, then recompute flat-shaded normals per triangle
-  {
-    const pos = groundGeo.attributes.position;
+  let groundGeo;
+  if(WORLD.ELEVATION && WORLD.ELEVATION.enabled){
+    const segs = 40;
+    const tmp = new THREE.PlaneGeometry(size, size, segs, segs);
+    const pos = tmp.attributes.position;
     for(let i=0;i<pos.count;i++){
-      const lx = pos.getX(i), lz = pos.getY(i); // plane is XY before rotation
-      const wx = sq.centerX + lx;
-      const wz = sq.centerZ + lz;
-      pos.setZ(i, getGroundHeight(wx, wz));
+      const lx = pos.getX(i), lz = pos.getY(i);
+      pos.setZ(i, getGroundHeight(sq.centerX + lx, sq.centerZ + lz));
     }
-    // toNonIndexed + computeVertexNormals gives every facet distinct lighting (Hordes flat)
-    const nonIdx = groundGeo.toNonIndexed();
-    nonIdx.computeVertexNormals();
-    // replace
-    groundGeo.dispose();
-    // copy non-indexed back (keep vertex colors slot for future slope tint)
-    groundGeo.setIndex(null);
-    groundGeo.setAttribute('position', nonIdx.getAttribute('position'));
-    groundGeo.setAttribute('normal', nonIdx.getAttribute('normal'));
-    groundGeo.setAttribute('uv', nonIdx.getAttribute('uv'));
-    // slope-based vertex tint: steep → darker slate
+    const deformed = tmp.toNonIndexed();
+    deformed.computeVertexNormals();
     const cols = [];
-    const pA = groundGeo.attributes.position, nA = groundGeo.attributes.normal;
+    const pA = deformed.attributes.position, nA = deformed.attributes.normal;
     const baseC = new THREE.Color(sq.groundColor);
     const cliffC = new THREE.Color('#3a444f');
     for(let i=0;i<pA.count;i++){
@@ -1401,13 +1390,16 @@ function buildSquareGroup(sq, ctx) {
       const c = baseC.clone().lerp(cliffC, t*0.55);
       cols.push(c.r, c.g, c.b);
     }
-    groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    deformed.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     groundMat.vertexColors = true;
+    tmp.dispose();
+    groundGeo = deformed;
+  } else {
+    groundGeo = new THREE.PlaneGeometry(size, size);
   }
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
-  ground.castShadow = false;
   group.add(ground);
 
   // 2. Subtle deterministic flat biome patches — now hugging deformed ground
