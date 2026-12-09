@@ -1482,24 +1482,12 @@ function buildSquareGroup(sq, ctx) {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const innerTintMat = new THREE.MeshBasicMaterial({
-      color: teamSpec.color,
-      transparent: true,
-      opacity: 0.018,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    ctx.ownedMaterials.push(ringMat, innerTintMat);
+    ctx.ownedMaterials.push(ringMat);
 
     const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.55, r + 0.15, 64), ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(sq.safeZone.localX, getGroundHeight(sq.safeZone.worldX, sq.safeZone.worldZ) + 0.037, sq.safeZone.localZ);
     group.add(ring);
-
-    const innerDisc = new THREE.Mesh(new THREE.CircleGeometry(r - 0.55, 48), innerTintMat);
-    innerDisc.rotation.x = -Math.PI / 2;
-    innerDisc.position.set(sq.safeZone.localX, getGroundHeight(sq.safeZone.worldX, sq.safeZone.worldZ) + 0.034, sq.safeZone.localZ);
-    group.add(innerDisc);
 
     ctx.safeZoneRings.push({ mat: ringMat, phase: sq.col * 1.1 + sq.row });
   }
