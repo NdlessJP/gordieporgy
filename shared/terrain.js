@@ -100,7 +100,9 @@ class TerrainChunk {
                 const target=campTargets[ci];
                 let blend = dist <= cp.innerR ? 1 : 1 - (dist - cp.innerR)/(cp.r - cp.innerR);
                 blend = blend*blend*(3-2*blend);
-                h = lerp(h, target, blend*0.96);
+                // softer plateau — 0.85 inner, feathered edge
+                const strength = dist <= cp.innerR ? 0.88 : 0.88 * blend;
+                h = lerp(h, target, strength);
               }
             }
           }
@@ -167,15 +169,26 @@ function buildChunks(squares){
       if(sq.safeZone){ wx=sq.safeZone.worldX; wz=sq.safeZone.worldZ; rad=sq.safeZone.radius; }
       else if(sq.spawnPoint){ const cx=(sq.grid?.col??sq.col)*200; const cz=(sq.grid?.row??sq.row)*200; wx=cx+(sq.spawnPoint.x||0); wz=cz+(sq.spawnPoint.z||0); rad=sq.safeZoneRadius||24; }
       else continue;
-      campPlateaus.push({ wx, wz, r:(rad||24)+8, innerR: rad||24 });
+      // wider gentle falloff (24→42) prevents visible plateau ring / mesa wall
+      campPlateaus.push({ wx, wz, r:(rad||24)+18, innerR: (rad||24)-2 });
     }
   }
-  // camp plateaus should be flat, low, readable — not buried in noise valleys
+  // camp plateaus: flatten to natural center height (no mesa) — smooths camp so tents don't clip
   let campTargets = null;
   if(campPlateaus.length && WORLD.ELEVATION?.enabled){
     campTargets = campPlateaus.map(p=>{
-      // fixed low meadow height with gentle variation, well above deep valleys
-      return 1.4 + fbm(p.wx*0.03, p.wz*0.03, 2, 2, 0.5, 1)*0.4;
+      let h = fbm(p.wx*WORLD.ELEVATION.frequency, p.wz*WORLD.ELEVATION.frequency, WORLD.ELEVATION.octaves, WORLD.ELEVATION.lacunarity, WORLD.ELEVATION.persistence, 1) * WORLD.ELEVATION.amplitude;
+      const ridge = 1 - Math.abs(fbm(p.wx*0.005, p.wz*0.005, 2, 2, 0.5, 1));
+      h += ridge*ridge*5;
+      if(h > 4 && WORLD.ELEVATION.terraceStep > 0.1){
+        const terrace = Math.floor((h-4)/WORLD.ELEVATION.terraceStep)*WORLD.ELEVATION.terraceStep + 4;
+        const frac = (h - terrace)/WORLD.ELEVATION.terraceStep;
+        const blend = (frac*frac*(3-2*frac));
+        const t = blend*WORLD.ELEVATION.terraceBlend + (1-WORLD.ELEVATION.terraceBlend);
+        h = lerp(terrace, h, t*0.55 + 0.45);
+      }
+      // no path/border at camp centers — use natural height, keeps plateau at valley level not raised mesa
+      return h;
     });
   }
   for(let r=minR; r<=maxR; r++){

@@ -1485,7 +1485,7 @@ function buildSquareGroup(sq, ctx) {
     const innerTintMat = new THREE.MeshBasicMaterial({
       color: teamSpec.color,
       transparent: true,
-      opacity: 0.055,
+      opacity: 0.018,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
