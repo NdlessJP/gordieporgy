@@ -3063,7 +3063,16 @@ function setConnectionStatus(online) {
   reconnectBanner.hidden = online;
 }
 
-// ---------- Authoritative Server Reconciliation ----------
+// ---------- Authoritative Server Reconciliation + Debug HUD ----------
+let _dbgLastErr = 0, _dbgSnapCount=0, _dbgTeleportCount=0;
+function ensureDebugHUD(){
+  if(document.getElementById('move-debug')) return;
+  const d=document.createElement('div');
+  d.id='move-debug';
+  d.style.cssText='position:fixed;bottom:10px;right:10px;background:rgba(15,23,33,0.88);border:1px solid rgba(255,255,255,0.12);color:#a7f3d0;padding:8px 10px;border-radius:8px;font:600 11px/1.4 monospace;z-index:99;pointer-events:none;min-width:180px';
+  d.innerHTML='<div>move debug</div><div id="dbg-err">err 0</div><div id="dbg-pend">pend 0</div><div id="dbg-ping">ping -</div>';
+  document.body.appendChild(d);
+}
 function reconcileLocalPlayer(serverPlayer) {
   const oldX = predicted.x;
   const oldY = predicted.y;
@@ -3102,6 +3111,11 @@ function reconcileLocalPlayer(serverPlayer) {
   const dy = oldY - reconciled.y;
   const dz = oldZ - reconciled.z;
   const errDist = Math.hypot(dx, dy, dz);
+  _dbgLastErr = errDist; _dbgSnapCount++;
+  if(errDist > 0.35){
+    _dbgTeleportCount += errDist > 1.0 ? 1 : 0;
+    console.warn(`[move] reconcile err=${errDist.toFixed(3)} from ${oldX.toFixed(2)},${oldZ.toFixed(2)} to ${reconciled.x.toFixed(2)},${reconciled.z.toFixed(2)} pending=${pendingInputs.length} seq=${serverPlayer.seq} off=${reconcileOffset.x.toFixed(2)},${reconcileOffset.z.toFixed(2)}`);
+  }
 
   // Instant dash / blink / respawn snaps cleanly without rubber-banding
   if (errDist > 3.2) {
@@ -3124,6 +3138,16 @@ function reconcileLocalPlayer(serverPlayer) {
   }
 
   predicted = reconciled;
+  // update debug HUD
+  try{
+    ensureDebugHUD();
+    const eEl=document.getElementById('dbg-err');
+    const pEl=document.getElementById('dbg-pend');
+    const gEl=document.getElementById('dbg-ping');
+    if(eEl) eEl.textContent=`err ${errDist.toFixed(3)} (tele ${_dbgTeleportCount})`;
+    if(pEl) pEl.textContent=`pend ${pendingInputs.length} seq ${serverPlayer.seq||0} off ${reconcileOffset.x.toFixed(2)}/${reconcileOffset.z.toFixed(2)}`;
+    if(gEl && typeof network.getPingMs==='function'){ const pm=network.getPingMs(); if(pm) gEl.textContent=`ping ${pm}ms snaps ${_dbgSnapCount}`; }
+  }catch(e){}
 }
 
 // ---------- Network Client ----------
