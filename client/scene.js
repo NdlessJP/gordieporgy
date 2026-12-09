@@ -1596,7 +1596,7 @@ export function createGameScene(container) {
   const squareGroups = new Map();
   const buildCtx = {
     teamMats: new Map(),
-    ownedMaterials: [skirtMat],
+    ownedMaterials: [],
     animatedFlames: [],
     animatedEmbers: [],
     safeZoneRings: [],
