@@ -188,18 +188,18 @@ export function createGatheringSystem(opts) {
     if (!shakeRaf) {
       const animate = () => {
         const t = performance.now() * 0.02;
-        for (const nid of shakingNodes) {
-          // Find scene object for this node (if available via sceneCtx)
-          // We use sceneCtx.gatheringNodes if exists
-          if (sceneCtx && sceneCtx.gatheringNodes) {
-            for (const g of sceneCtx.gatheringNodes) {
-              // Match by kind+pos? Our g.userData.nodeKind, but we need id match
-              // For now just shake all gathering nodes when any gathering active (simplified)
-              // Do subtle shake
-              const amp = GATHERING.SHAKE_AMPLITUDE;
-              g.position.x = Math.sin(t * 3) * amp;
-              g.position.z = Math.cos(t * 3.7) * amp;
+        const amp = GATHERING.SHAKE_AMPLITUDE;
+        if (sceneCtx && sceneCtx.gatheringNodes) {
+          for (const g of sceneCtx.gatheringNodes) {
+            const nid = g.userData && g.userData.nodeId;
+            if (!nid || !shakingNodes.has(nid)) continue;
+            // Preserve original offset per node
+            if (g.userData.origX === undefined) {
+              g.userData.origX = g.position.x;
+              g.userData.origZ = g.position.z;
             }
+            g.position.x = g.userData.origX + Math.sin(t * 3) * amp;
+            g.position.z = g.userData.origZ + Math.cos(t * 3.7) * amp;
           }
         }
         shakeRaf = requestAnimationFrame(animate);
@@ -209,16 +209,28 @@ export function createGatheringSystem(opts) {
   }
 
   function hideShake(nodeId = null) {
-    if (nodeId) shakingNodes.delete(nodeId);
-    else shakingNodes.clear();
+    if (nodeId) {
+      shakingNodes.delete(nodeId);
+      // restore single node immediately
+      if (sceneCtx && sceneCtx.gatheringNodes) {
+        for (const g of sceneCtx.gatheringNodes) {
+          if (g.userData && g.userData.nodeId === nodeId && g.userData.origX !== undefined) {
+            g.position.x = g.userData.origX;
+            g.position.z = g.userData.origZ;
+          }
+        }
+      }
+    } else shakingNodes.clear();
     if (shakingNodes.size === 0 && shakeRaf) {
       cancelAnimationFrame(shakeRaf);
       shakeRaf = null;
-      // Reset positions
+      // Reset remaining shaken nodes to original offsets (not 0,0 middle)
       if (sceneCtx && sceneCtx.gatheringNodes) {
         for (const g of sceneCtx.gatheringNodes) {
-          g.position.x = 0;
-          g.position.z = 0;
+          if (g.userData && g.userData.origX !== undefined) {
+            g.position.x = g.userData.origX;
+            g.position.z = g.userData.origZ;
+          }
         }
       }
     }
