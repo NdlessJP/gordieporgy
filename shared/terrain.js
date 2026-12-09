@@ -239,13 +239,7 @@ export function getTerrainHeight(wx,wz){
     const t = blend*E.terraceBlend + (1-E.terraceBlend);
     h = lerp(terrace, h, t*0.55 + 0.45);
   }
-  const dPath = Math.abs(wz - pathCenterZ(wx));
-  if(dPath < E.pathHalfWidth + 2.4){
-    const pathH = 1.2 + fbm(wx*0.03, wz*0.03, 2, 2, 0.5, 1)*0.6;
-    const blend = 1 - Math.max(0, Math.min(1, (dPath - (E.pathHalfWidth-1.2)) / 2.4));
-    const s = blend*blend*(3-2*blend);
-    h = lerp(h, pathH, s*0.92);
-  }
+  // path flatten disabled
   if(bakedBounds){
     const dx = Math.max(0, Math.abs(wx) - (bakedBounds.halfX - E.borderWidth));
     const dz = Math.max(0, Math.abs(wz) - (bakedBounds.halfZ - E.borderWidth));
