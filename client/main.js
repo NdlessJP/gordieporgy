@@ -3407,6 +3407,8 @@ const network = createNetworkClient({
       }
     } else if (evt.kind === 'fishing_start' || evt.kind === 'fishing_stop' || evt.kind === 'fishing_bite' || evt.kind === 'fishing_relic' || evt.kind === 'fishing_caught') {
       if (fishingSystem) fishingSystem.handleCombatFishing(evt);
+    } else if (evt.kind && evt.kind.startsWith('gathering')) {
+      if (gatheringSystem) gatheringSystem.handleCombatGathering(evt);
     }
   },
 
@@ -3616,15 +3618,14 @@ const network = createNetworkClient({
     if (craftingSystem) craftingSystem.handleCraftResult(msg);
   },
 
-  onCombatEvent(msg) {
-    // Fishing/gathering visual events are multiplexed via COMBAT_EVENT kind
+  // (second onCombatEvent removed - merged into main handler above to restore attack animations)
+  _onCombatEventGatheringStub(msg) {
     if (msg && msg.kind && msg.kind.startsWith('fishing')) {
       if (fishingSystem) fishingSystem.handleCombatFishing(msg);
     }
     if (msg && msg.kind && msg.kind.startsWith('gathering')) {
       if (gatheringSystem) gatheringSystem.handleCombatGathering(msg);
     }
-    // Also handle generic floating texts, ability VFX etc. - handled elsewhere in tick
   },
 });
 
