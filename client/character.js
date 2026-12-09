@@ -2144,7 +2144,7 @@ export function createNpcLeader(npcDef) {
   mesh.rotation.y = npcDef.yaw ?? Math.PI;
 
   const root = new THREE.Group();
-  root.position.set(npcDef.worldX, 0, npcDef.worldZ);
+  root.position.set(npcDef.worldX, getGroundHeight(npcDef.worldX, npcDef.worldZ), npcDef.worldZ);
   root.userData.npcId = npcDef.id;
 
   // Dedicated click hitbox (entityKind: 'npc' — excluded from combat targeting!)
