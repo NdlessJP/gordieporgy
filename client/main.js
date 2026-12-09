@@ -546,6 +546,13 @@ function isGatheringBlocked() {
 function isAnyBusyBlocked() {
   return isFishingBlocked() || isGatheringBlocked();
 }
+// Freeze prediction exactly when server freezes (mirrors server tick's canMove/canTurn/canFly)
+function getBusyMoveOverride() {
+  if (isAnyBusyBlocked()) {
+    return { canMove: false, canTurn: false, canFly: false };
+  }
+  return null;
+}
 // Zero pending movement so server-ignored inputs don't cause snap after gather
 function clearPendingMovement() {
   // Instead of discarding unacked inputs (which server already processed), just zero their movement
@@ -560,6 +567,8 @@ function clearPendingMovement() {
   predicted.vx = 0; predicted.vz = 0;
   // Keep reconcileOffset but don't clear predicted position
   tickAccumulator = 0;
+  // Discard any queued flight toggle that would diverge while busy
+  pendingFlightRequest = null;
 }
 function toggleInventory() {
   if (!inWorld) return;
@@ -1528,6 +1537,7 @@ let lastFlightHintMode = -1;
 function toggleLocalFlight() {
   if (!inWorld) return;
   if (isFishingBlocked()) { showCombatError('You cannot fly while fishing.'); return; }
+  if (isGatheringBlocked()) { showCombatError('You cannot fly while gathering (H to cancel).'); return; }
   const localEnt = localId ? entities.get(localId) : null;
   if (!localEnt || localEnt.dead) return;
   const opts = getLocalMoveOptions();
@@ -1645,6 +1655,10 @@ let tickAccumulator = 0;
 let camTarget = { x: 0, y: 1.65, z: 0 };
 
 function getLocalMoveOptions() {
+  // Mirror server: gathering/fishing freezes movement/turning/flight deterministically
+  if (isAnyBusyBlocked()) {
+    return { canMove: false, canTurn: false, canFly: false, speedMultiplier: 0 };
+  }
   const localEnt = localId ? entities.get(localId) : null;
   if (!localEnt || localEnt.dead) {
     return { canMove: false, canTurn: false, canFly: false, speedMultiplier: 0 };
@@ -4088,7 +4102,9 @@ function animate(nowMs) {
     prevPredicted = { ...predicted };
     let sampled = input.sampleTickInput();
     if ((fishingSystem && fishingSystem.isFishingActive()) || (gatheringSystem && gatheringSystem.isGatheringActive())) {
-      sampled = { ...sampled, forward:0, right:0, turn:0, jump:false, descend:false };
+      sampled = { ...sampled, forward:0, right:0, turn:0, jump:false, descend:false, cameraYaw: predicted.yaw, cameraPitch: 0, steer: true };
+      // Drop any flight transition queued during busy (mirrors server canFly:false)
+      pendingFlightRequest = null;
     }
     inputSeq++;
     const packet = { seq: inputSeq, ...sampled };

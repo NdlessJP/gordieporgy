@@ -130,13 +130,11 @@ export function createGatheringSystem(opts) {
       if (barLabel) barLabel.textContent = msg.name ? `Gathering ${msg.name}...` : 'Gathering...';
       // Start shake for node
       triggerShake(msg.nodeId);
-      try { if (opts && typeof opts.clearPendingMovement === 'function') opts.clearPendingMovement(); } catch(e){}
     } else if (msg.state === 'idle') {
       const wasGathering = Boolean(localGathering);
       localGathering = null;
       setBarVisible(false);
       hideShake();
-      if (wasGathering) { try { if (opts && typeof opts.clearPendingMovement === 'function') opts.clearPendingMovement(); } catch(e){} }
       if (msg.reason && msg.reason !== 'completed') {
         if (msg.reason === 'moved') showToast('Gathering cancelled — moved', '#f87171');
         else if (msg.reason === 'damaged') showToast('Gathering interrupted', '#f87171');
@@ -149,7 +147,6 @@ export function createGatheringSystem(opts) {
     localGathering = null;
     setBarVisible(false);
     hideShake();
-    try { if (opts && typeof opts.clearPendingMovement === 'function') opts.clearPendingMovement(); } catch(e){}
     if (msg && msg.nodeId) {
       // Mark depleted for 45s visually until server respawn
       setNodeVisible(msg.nodeId, false);

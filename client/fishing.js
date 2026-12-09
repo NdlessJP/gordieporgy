@@ -293,7 +293,6 @@ export function createFishingSystem(opts) {
       hideWaiting();
       setOverlayVisible(false);
       stopMinigameLoop();
-      if (wasFishing) { try { if (opts && typeof opts.clearPendingMovement === 'function') opts.clearPendingMovement(); } catch(e){} }
       if (msg.playerId) removeFishingVisual(msg.playerId);
       else {
         // local cancel: remove local visual
