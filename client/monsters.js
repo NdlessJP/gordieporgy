@@ -17,6 +17,8 @@
  */
 
 import * as THREE from 'three';
+import { WORLD } from '../shared/constants.js';
+import { getGroundHeight } from '../shared/world.js';
 import { MONSTER_TYPES } from '../shared/constants.js';
 
 function flatMat(color, opts = {}) {
@@ -591,7 +593,8 @@ export function createMonsterEntity(meta) {
       this.renderX = x;
       this.renderZ = z;
       this.renderYaw = yaw;
-      root.position.set(x, 0, z);
+      const gH = WORLD.ELEVATION && WORLD.ELEVATION.enabled ? getGroundHeight(x, z) : 0;
+      root.position.set(x, gH, z);
       body.rotation.y = yaw;
     },
 

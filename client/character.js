@@ -11,6 +11,8 @@
  */
 
 import * as THREE from 'three';
+import { WORLD } from '../shared/constants.js';
+import { getGroundHeight } from '../shared/world.js';
 import {
   BODY_BUILDS,
   DEFAULT_CLASS_ID,
@@ -1920,18 +1922,21 @@ export function createCharacter({ id, name, appearance, classId, team, weaponQua
     },
 
     setTransform(x, y, z, yaw) {
-      root.position.set(x, 0, z);
-      posePivot.position.y = y;
+      // Visual-only elevation: world y includes terrain; split into ground + airborne
+      const gH = WORLD.ELEVATION && WORLD.ELEVATION.enabled ? getGroundHeight(x, z) : 0;
+      const airborne = Math.max(0, y - gH);
+      root.position.set(x, gH, z);
+      posePivot.position.y = airborne + 0.05; // 5cm lift avoids z-fighting
       posePivot.rotation.y = yaw;
-      hitbox.position.y = PLAYER.HEIGHT * 0.5 + y;
+      hitbox.position.y = PLAYER.HEIGHT * 0.5 + airborne;
       currentVisualYaw = yaw;
 
-      nameTag.sprite.position.y = nameTagBaseY + y;
+      nameTag.sprite.position.y = nameTagBaseY + airborne;
 
-      // Ground shadow shrinks smoothly and softens at higher altitudes
-      const heightFactor = Math.max(0.22, 1 - y * 0.045);
+      // Ground shadow shrinks with airborne height only (not terrain height)
+      const heightFactor = Math.max(0.22, 1 - airborne * 0.045);
       shadowDisc.scale.setScalar(rig.shadowScale * heightFactor);
-      shadowMat.opacity = (firstPersonHidden ? 0.12 : 0.28) * Math.max(0.18, 1 - y * 0.025);
+      shadowMat.opacity = (firstPersonHidden ? 0.12 : 0.28) * Math.max(0.18, 1 - airborne * 0.025);
     },
 
     setFlightPose(flightMode, flightPitch = 0, bankRoll = 0, airSpeed = 0, dt = 0.016, timeSec = 0) {

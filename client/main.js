@@ -1787,7 +1787,8 @@ function addPlayerEntity(data, isLocal) {
     weaponQuality: data.weaponQuality || null,
     isLocal,
   });
-  character.setTransform(data.x, data.y || 0, data.z, data.yaw || 0);
+  const spawnWorldY = WORLD.ELEVATION && WORLD.ELEVATION.enabled ? getGroundHeight(data.x, data.z) + Math.max(0, data.y || 0) : (data.y || 0);
+  character.setTransform(data.x, spawnWorldY, data.z, data.yaw || 0);
   world.playersGroup.add(character.root);
 
   const nowServer = network.getEstimatedServerTime();
@@ -3893,7 +3894,8 @@ function updateRemoteEntity(ent, renderTime, dt) {
     targetFl === FLIGHT_MODES.MOMENTUM
       ? Math.max(-0.52, Math.min(0.52, wrapAngle(ent.renderYaw - prevYaw) / Math.max(0.008, dt) * 0.22))
       : 0;
-  ent.character.setTransform(ent.renderX, ent.renderY, ent.renderZ, ent.renderYaw);
+  const worldY = WORLD.ELEVATION && WORLD.ELEVATION.enabled ? getGroundHeight(ent.renderX, ent.renderZ) + Math.max(0, ent.renderY) : ent.renderY;
+  ent.character.setTransform(ent.renderX, worldY, ent.renderZ, ent.renderYaw);
   ent.character.setFlightPose(targetFl, targetFp, bankRoll, targetAs, dt, performance.now() / 1000);
 }
 

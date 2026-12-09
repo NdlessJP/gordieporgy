@@ -273,7 +273,7 @@ function broadcastJson(payload, excludeId = null) {
 function pickSpotInCamp(camp, teamId) {
   const fallbackYaw = TEAMS[teamId]?.defaultFacingYaw ?? 0;
   if (!camp || !camp.safeZone) {
-    return { x: 0, y: getGroundHeight(0,0), z: 0, yaw: fallbackYaw, campName: 'Sanctuary' };
+    return { x: 0, y: 0, z: 0, yaw: fallbackYaw, campName: 'Sanctuary' };
   }
   const sz = camp.safeZone;
   const angle = Math.random() * Math.PI * 2;
@@ -284,7 +284,7 @@ function pickSpotInCamp(camp, teamId) {
   const z = sz.worldZ + Math.sin(angle) * r;
   const pos = {
     x,
-    y: getGroundHeight(x, z),
+    y: 0,
     z,
     yaw: sz.yaw,
   };
@@ -2011,7 +2011,7 @@ function tick() {
         player.activeCast = null;
         clearAllEffects(player);
         player.state.x = spawn.x;
-        player.state.y = getGroundHeight(spawn.x, spawn.z);
+        player.state.y = 0;
         player.state.z = spawn.z;
         player.state.vx = 0;
         player.state.vy = 0;
