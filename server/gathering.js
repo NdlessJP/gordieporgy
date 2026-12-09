@@ -171,8 +171,6 @@ export function createGatheringManager({ players, worldData, broadcastJson, send
       z: node.worldZ,
     });
 
-    // Clear any queued movement so stale inputs don't replay after gather (prevents post-harvest drift/teleport)
-    try { if (player.inputQueue) player.inputQueue.length = 0; if (player.lastInput) { player.lastInput.forward=0; player.lastInput.right=0; player.lastInput.turn=0; player.lastInput.descend=false; player.lastInput.jump=false; player.lastInput.flightMode=undefined; } } catch(e){}
     console.log(`[gathering] ${player.name} started gathering ${node.spec.name} (${node.id})`);
     return { ok: true, node, rec };
   }
@@ -183,8 +181,6 @@ export function createGatheringManager({ players, worldData, broadcastJson, send
     const node = nodes.get(rec.nodeId);
     if (node && node.occupiedBy === player.id) node.occupiedBy = null;
     playerGathering.delete(player.id);
-    // Clear movement queue so cancel doesn't leave stale inputs
-    try { if (player.inputQueue) player.inputQueue.length = 0; if (player.lastInput) { player.lastInput.forward=0; player.lastInput.right=0; player.lastInput.turn=0; player.lastInput.descend=false; player.lastInput.jump=false; player.lastInput.flightMode=undefined; } if (player.lastActiveAt) player.lastActiveAt = Date.now(); } catch(e){}
     if (notifyOwner) {
       sendGatheringState(player, 'idle', null, { reason });
     }
@@ -229,8 +225,6 @@ export function createGatheringManager({ players, worldData, broadcastJson, send
     node.depletedUntil = Date.now() + respawnMs;
     node.occupiedBy = null;
     playerGathering.delete(player.id);
-    // Clear queued movement so character doesn't drift/teleport after harvest
-    try { if (player.inputQueue) player.inputQueue.length = 0; if (player.lastInput) { player.lastInput.forward=0; player.lastInput.right=0; player.lastInput.turn=0; player.lastInput.descend=false; player.lastInput.jump=false; player.lastInput.flightMode=undefined; } if (player.lastActiveAt) player.lastActiveAt = Date.now(); } catch(e){}
 
     // Notify all of depletion (for visuals)
     broadcastJson({

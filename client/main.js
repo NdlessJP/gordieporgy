@@ -546,12 +546,19 @@ function isGatheringBlocked() {
 function isAnyBusyBlocked() {
   return isFishingBlocked() || isGatheringBlocked();
 }
-// Clear stale predicted movement after gather/fish blocks to prevent "moving on own" snap
+// Zero pending movement so server-ignored inputs don't cause snap after gather
 function clearPendingMovement() {
-  pendingInputs = [];
-  reconcileOffset.x = 0; reconcileOffset.y = 0; reconcileOffset.z = 0;
-  predicted.vx = 0; predicted.vz = 0; predicted.vy = 0;
-  prevPredicted = { ...predicted };
+  // Instead of discarding unacked inputs (which server already processed), just zero their movement
+  for (let i=0;i<pendingInputs.length;i++) {
+    pendingInputs[i].forward = 0;
+    pendingInputs[i].right = 0;
+    pendingInputs[i].turn = 0;
+    pendingInputs[i].jump = false;
+    pendingInputs[i].descend = false;
+    pendingInputs[i].flightMode = undefined;
+  }
+  predicted.vx = 0; predicted.vz = 0;
+  // Keep reconcileOffset but don't clear predicted position
   tickAccumulator = 0;
 }
 function toggleInventory() {
