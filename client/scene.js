@@ -194,7 +194,30 @@ function buildSceneryProp(item, ctx) {
     p2.scale.setScalar(0.68);
     p2.castShadow = true;
     g.add(p1, p2);
-    g.scale.setScalar(scale);
+        // --- Harvestable (all trees/rocks) - timbering/mining ---
+    // Make every tree/rock harvestable via generic gathering spec
+    if (!g.userData.isGatheringNode) {
+      const hitbox = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 4.8, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false, color: 0x00ff00 }));
+      hitbox.position.y = 1.8;
+      hitbox.userData.entityKind = 'gathering_node';
+      hitbox.userData.isGatheringHitbox = true;
+      hitbox.userData.nodeKind = kind;
+      g.userData.hitbox = hitbox;
+      g.add(hitbox);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 16), MAT.gatherSelect);
+      ring.name = 'gatherRing';
+      ring.rotation.x = -Math.PI/2;
+      ring.position.y = 0.04;
+      ring.visible = false;
+      g.add(ring);
+      g.userData.isGatheringNode = true;
+      g.userData.gatherRing = ring;
+      // store foliage refs for depleted hide (first leaf puff if exists)
+      for (const c of g.children) { if (c.isMesh && c.geometry && c.geometry.type.includes('Sphere')) { g.userData.gatherPuff = c; break; } }
+      if (ctx && Array.isArray(ctx.gatheringNodes)) ctx.gatheringNodes.push(g);
+      g.userData.nodeKind = kind;
+    }
+g.scale.setScalar(scale);
     return g;
   }
 
@@ -216,7 +239,30 @@ function buildSceneryProp(item, ctx) {
     c3.rotation.y = 1.0;
     c3.castShadow = true;
     g.add(c1, c2, c3);
-    g.scale.setScalar(scale);
+        // --- Harvestable (all trees/rocks) - timbering/mining ---
+    // Make every tree/rock harvestable via generic gathering spec
+    if (!g.userData.isGatheringNode) {
+      const hitbox = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 4.8, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false, color: 0x00ff00 }));
+      hitbox.position.y = 1.8;
+      hitbox.userData.entityKind = 'gathering_node';
+      hitbox.userData.isGatheringHitbox = true;
+      hitbox.userData.nodeKind = kind;
+      g.userData.hitbox = hitbox;
+      g.add(hitbox);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 16), MAT.gatherSelect);
+      ring.name = 'gatherRing';
+      ring.rotation.x = -Math.PI/2;
+      ring.position.y = 0.04;
+      ring.visible = false;
+      g.add(ring);
+      g.userData.isGatheringNode = true;
+      g.userData.gatherRing = ring;
+      // store foliage refs for depleted hide (first leaf puff if exists)
+      for (const c of g.children) { if (c.isMesh && c.geometry && c.geometry.type.includes('Sphere')) { g.userData.gatherPuff = c; break; } }
+      if (ctx && Array.isArray(ctx.gatheringNodes)) ctx.gatheringNodes.push(g);
+      g.userData.nodeKind = kind;
+    }
+g.scale.setScalar(scale);
     return g;
   }
 
@@ -238,7 +284,30 @@ function buildSceneryProp(item, ctx) {
       br.castShadow = true;
       g.add(br);
     }
-    g.scale.setScalar(scale);
+        // --- Harvestable (all trees/rocks) - timbering/mining ---
+    // Make every tree/rock harvestable via generic gathering spec
+    if (!g.userData.isGatheringNode) {
+      const hitbox = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 4.8, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false, color: 0x00ff00 }));
+      hitbox.position.y = 1.8;
+      hitbox.userData.entityKind = 'gathering_node';
+      hitbox.userData.isGatheringHitbox = true;
+      hitbox.userData.nodeKind = kind;
+      g.userData.hitbox = hitbox;
+      g.add(hitbox);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 16), MAT.gatherSelect);
+      ring.name = 'gatherRing';
+      ring.rotation.x = -Math.PI/2;
+      ring.position.y = 0.04;
+      ring.visible = false;
+      g.add(ring);
+      g.userData.isGatheringNode = true;
+      g.userData.gatherRing = ring;
+      // store foliage refs for depleted hide (first leaf puff if exists)
+      for (const c of g.children) { if (c.isMesh && c.geometry && c.geometry.type.includes('Sphere')) { g.userData.gatherPuff = c; break; } }
+      if (ctx && Array.isArray(ctx.gatheringNodes)) ctx.gatheringNodes.push(g);
+      g.userData.nodeKind = kind;
+    }
+g.scale.setScalar(scale);
     return g;
   }
 
@@ -274,7 +343,30 @@ function buildSceneryProp(item, ctx) {
       root.rotation.x = 0.35;
       g.add(root);
     }
-    g.scale.setScalar(scale);
+        // --- Harvestable (all trees/rocks) - timbering/mining ---
+    // Make every tree/rock harvestable via generic gathering spec
+    if (!g.userData.isGatheringNode) {
+      const hitbox = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 4.8, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false, color: 0x00ff00 }));
+      hitbox.position.y = 1.8;
+      hitbox.userData.entityKind = 'gathering_node';
+      hitbox.userData.isGatheringHitbox = true;
+      hitbox.userData.nodeKind = kind;
+      g.userData.hitbox = hitbox;
+      g.add(hitbox);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 16), MAT.gatherSelect);
+      ring.name = 'gatherRing';
+      ring.rotation.x = -Math.PI/2;
+      ring.position.y = 0.04;
+      ring.visible = false;
+      g.add(ring);
+      g.userData.isGatheringNode = true;
+      g.userData.gatherRing = ring;
+      // store foliage refs for depleted hide (first leaf puff if exists)
+      for (const c of g.children) { if (c.isMesh && c.geometry && c.geometry.type.includes('Sphere')) { g.userData.gatherPuff = c; break; } }
+      if (ctx && Array.isArray(ctx.gatheringNodes)) ctx.gatheringNodes.push(g);
+      g.userData.nodeKind = kind;
+    }
+g.scale.setScalar(scale);
     return g;
   }
 
@@ -351,7 +443,26 @@ function buildSceneryProp(item, ctx) {
     top.rotation.x = -Math.PI / 2;
     top.position.y = 0.69;
     g.add(s, top);
-    g.scale.setScalar(scale);
+        // --- Harvestable stump ---
+    if (!g.userData.isGatheringNode) {
+      const hb = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 1.2, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false, color: 0x00ff00 }));
+      hb.position.y = 0.6;
+      hb.userData.entityKind = 'gathering_node';
+      hb.userData.isGatheringHitbox = true;
+      hb.userData.nodeKind = kind;
+      g.userData.hitbox = hb;
+      g.add(hb);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 16), MAT.gatherSelect);
+      ring.rotation.x = -Math.PI/2;
+      ring.position.y = 0.04;
+      ring.visible = false;
+      g.add(ring);
+      g.userData.isGatheringNode = true;
+      g.userData.gatherRing = ring;
+      if (ctx && Array.isArray(ctx.gatheringNodes)) ctx.gatheringNodes.push(g);
+      g.userData.nodeKind = kind;
+    }
+g.scale.setScalar(scale);
     return g;
   }
 
@@ -363,7 +474,27 @@ function buildSceneryProp(item, ctx) {
     log.castShadow = true;
     log.receiveShadow = true;
     g.add(log);
-    g.scale.setScalar(scale);
+        // --- Harvestable fallen log (only fallen_log, not benches) ---
+    if (kind === 'fallen_log' && !g.userData.isGatheringNode) {
+      const hb = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 2.8, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false, color: 0x00ff00 }));
+      hb.rotation.z = Math.PI/2;
+      hb.position.y = 0.35;
+      hb.userData.entityKind = 'gathering_node';
+      hb.userData.isGatheringHitbox = true;
+      hb.userData.nodeKind = kind;
+      g.userData.hitbox = hb;
+      g.add(hb);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 16), MAT.gatherSelect);
+      ring.rotation.x = -Math.PI/2;
+      ring.position.y = 0.04;
+      ring.visible = false;
+      g.add(ring);
+      g.userData.isGatheringNode = true;
+      g.userData.gatherRing = ring;
+      if (ctx && Array.isArray(ctx.gatheringNodes)) ctx.gatheringNodes.push(g);
+      g.userData.nodeKind = kind;
+    }
+g.scale.setScalar(scale);
     return g;
   }
 
@@ -396,7 +527,29 @@ function buildSceneryProp(item, ctx) {
       cap.position.set(0, 1.1, 0);
       g.add(cap);
     }
-    g.scale.setScalar(scale);
+        // --- Harvestable rock - mining ---
+    if (!g.userData.isGatheringNode) {
+      const hitbox2 = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 2.6, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false, color: 0x00ff00 }));
+      hitbox2.position.y = 0.75;
+      hitbox2.userData.entityKind = 'gathering_node';
+      hitbox2.userData.isGatheringHitbox = true;
+      hitbox2.userData.nodeKind = kind;
+      g.userData.hitbox = hitbox2;
+      g.add(hitbox2);
+      const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 16), MAT.gatherSelect);
+      ring2.name = 'gatherRing';
+      ring2.rotation.x = -Math.PI/2;
+      ring2.position.y = 0.04;
+      ring2.visible = false;
+      g.add(ring2);
+      g.userData.isGatheringNode = true;
+      g.userData.gatherRing = ring2;
+      // store rock mesh for depleted hide
+      for (const c of g.children) { if (c.isMesh) { g.userData.gatherRock = c; break; } }
+      if (ctx && Array.isArray(ctx.gatheringNodes)) ctx.gatheringNodes.push(g);
+      g.userData.nodeKind = kind;
+    }
+g.scale.setScalar(scale);
     return g;
   }
 
@@ -859,7 +1012,26 @@ function buildSceneryProp(item, ctx) {
       peb.receiveShadow = true;
       g.add(peb);
     }
-    g.scale.setScalar(scale);
+        // --- Harvestable field stones (small cluster) ---
+    if (!g.userData.isGatheringNode) {
+      const hb = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.2, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false, color: 0x00ff00 }));
+      hb.position.y = 0.4;
+      hb.userData.entityKind = 'gathering_node';
+      hb.userData.isGatheringHitbox = true;
+      hb.userData.nodeKind = kind;
+      g.userData.hitbox = hb;
+      g.add(hb);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.85, 16), MAT.gatherSelect);
+      ring.rotation.x = -Math.PI/2;
+      ring.position.y = 0.04;
+      ring.visible = false;
+      g.add(ring);
+      g.userData.isGatheringNode = true;
+      g.userData.gatherRing = ring;
+      if (ctx && Array.isArray(ctx.gatheringNodes)) ctx.gatheringNodes.push(g);
+      g.userData.nodeKind = kind;
+    }
+g.scale.setScalar(scale);
     return g;
   }
 

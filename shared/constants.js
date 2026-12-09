@@ -3231,6 +3231,17 @@ export const GATHERING_NODES = {
   iron_vein: { id: 'iron_vein', name: 'Iron Vein', kind: 'iron_vein', profession: 'mining', levelReq: 10, xp: 24, dropItemId: 'iron_ore', dropQty: [1, 2], color: '#64748b' },
   silver_vein: { id: 'silver_vein', name: 'Silver Vein', kind: 'silver_vein', profession: 'mining', levelReq: 20, xp: 36, dropItemId: 'silver_ore', dropQty: [1, 2], color: '#94a3b8' },
   mithril_vein: { id: 'mithril_vein', name: 'Mithril Vein', kind: 'mithril_vein', profession: 'mining', levelReq: 30, xp: 55, dropItemId: 'mithril_ore', dropQty: [1, 1], color: '#38bdf8' },
+  // All trees & rocks are harvestable (reuse existing mats, keep level gates, faster respawn for commons)
+  leafy_tree: { id: 'leafy_tree', name: 'Leafy Tree', kind: 'leafy_tree', profession: 'timbering', levelReq: 1, xp: 10, dropItemId: 'oak_log', dropQty: [1, 1], color: '#8b5a2b', respawnSec: 20 },
+  fallen_log: { id: 'fallen_log', name: 'Fallen Log', kind: 'fallen_log', profession: 'timbering', levelReq: 1, xp: 10, dropItemId: 'oak_log', dropQty: [1, 1], color: '#8b5a2b', respawnSec: 20 },
+  stump: { id: 'stump', name: 'Tree Stump', kind: 'stump', profession: 'timbering', levelReq: 1, xp: 10, dropItemId: 'oak_log', dropQty: [1, 1], color: '#8b5a2b', respawnSec: 20 },
+  dead_tree: { id: 'dead_tree', name: 'Dead Tree', kind: 'dead_tree', profession: 'timbering', levelReq: 5, xp: 16, dropItemId: 'pine_log', dropQty: [1, 1], color: '#3f6212', respawnSec: 25 },
+  twisted_tree: { id: 'twisted_tree', name: 'Twisted Tree', kind: 'twisted_tree', profession: 'timbering', levelReq: 15, xp: 24, dropItemId: 'willow_log', dropQty: [1, 2], color: '#65a30d', respawnSec: 35 },
+  rock: { id: 'rock', name: 'Rock', kind: 'rock', profession: 'mining', levelReq: 1, xp: 10, dropItemId: 'copper_ore', dropQty: [1, 1], color: '#b45309', respawnSec: 20 },
+  boulder: { id: 'boulder', name: 'Boulder', kind: 'boulder', profession: 'mining', levelReq: 10, xp: 20, dropItemId: 'iron_ore', dropQty: [1, 2], color: '#64748b', respawnSec: 35 },
+  ash_rock: { id: 'ash_rock', name: 'Ashen Rock', kind: 'ash_rock', profession: 'mining', levelReq: 10, xp: 20, dropItemId: 'iron_ore', dropQty: [1, 2], color: '#64748b', respawnSec: 35 },
+  moss_rock: { id: 'moss_rock', name: 'Mossy Rock', kind: 'moss_rock', profession: 'mining', levelReq: 20, xp: 30, dropItemId: 'silver_ore', dropQty: [1, 1], color: '#94a3b8', respawnSec: 40 },
+  field_stones: { id: 'field_stones', name: 'Field Stones', kind: 'field_stones', profession: 'mining', levelReq: 1, xp: 8, dropItemId: 'copper_ore', dropQty: [1, 1], color: '#b45309', respawnSec: 18 },
 };
 
 export function getGatheringNodeSpec(nodeId) {

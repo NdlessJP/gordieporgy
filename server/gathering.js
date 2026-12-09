@@ -220,8 +220,9 @@ export function createGatheringManager({ players, worldData, broadcastJson, send
       levelUpText = ` — ${node.spec.profession} level up! ${xpRes.newLevel}`;
     }
 
-    // Mark node depleted for 45s
-    node.depletedUntil = Date.now() + GATHERING.RESPAWN_SECONDS * 1000;
+    // Mark node depleted (per-spec respawn for commons vs rares)
+    const respawnMs = (node.spec.respawnSec || GATHERING.RESPAWN_SECONDS) * 1000;
+    node.depletedUntil = Date.now() + respawnMs;
     node.occupiedBy = null;
     playerGathering.delete(player.id);
 
