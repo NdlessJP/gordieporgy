@@ -3612,6 +3612,8 @@ const network = createNetworkClient({
     } else {
       showToast(message);
       showCombatError(message);
+      // Revert optimistic gathering if server rejected start (no idle packet)
+      try { if (gatheringSystem && typeof gatheringSystem.handleGatheringError === 'function') gatheringSystem.handleGatheringError(message); } catch(e){}
     }
   },
 

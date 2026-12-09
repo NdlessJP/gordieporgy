@@ -118,20 +118,27 @@ export function createGatheringSystem(opts) {
   function handleGatheringState(msg) {
     if (!msg || !msg.state) return;
     if (msg.state === 'gathering') {
-      localGathering = {
-        state: 'gathering',
-        nodeId: msg.nodeId,
-        startAt: Date.now(),
-        endsAt: msg.endsAt || (Date.now() + GATHERING.GATHER_SECONDS * 1000),
-        progress: msg.progress || 0,
-      };
+      // Authoritative server time; if we already have optimistic gathering keep earliest endsAt to avoid extending freeze
+      const serverEnds = msg.endsAt || (Date.now() + GATHERING.GATHER_SECONDS * 1000);
+      if (localGathering && localGathering.state === 'gathering' && localGathering.nodeId === msg.nodeId) {
+        // Update to server-authoritative endsAt (may be +RTT later) but keep startAt for progress
+        localGathering.endsAt = serverEnds;
+        if (msg.progress !== undefined) localGathering.progress = msg.progress;
+      } else {
+        localGathering = {
+          state: 'gathering',
+          nodeId: msg.nodeId,
+          startAt: Date.now(),
+          endsAt: serverEnds,
+          progress: msg.progress || 0,
+        };
+      }
       hidePrompt();
       setBarVisible(true);
       if (barLabel) barLabel.textContent = msg.name ? `Gathering ${msg.name}...` : 'Gathering...';
       // Start shake for node
       triggerShake(msg.nodeId);
     } else if (msg.state === 'idle') {
-      const wasGathering = Boolean(localGathering);
       localGathering = null;
       setBarVisible(false);
       hideShake();
@@ -156,6 +163,16 @@ export function createGatheringSystem(opts) {
           setNodeVisible(gn.id, false);
         }
       }
+    }
+  }
+
+  function handleGatheringError(message) {
+    if (!message || !localGathering) return;
+    const m = message.toLowerCase();
+    if (m.includes('gather') || m.includes('resource') || m.includes('too far') || m.includes('depleted') || m.includes('level') || m.includes('already gathering') || m.includes('someone else')) {
+      localGathering = null;
+      setBarVisible(false);
+      hideShake();
     }
   }
 
@@ -374,8 +391,17 @@ export function createGatheringSystem(opts) {
         const pct = Math.min(100, Math.max(0, (elapsed / total) * 100));
         barFill.style.width = pct + '%';
         // Also update if server sends progress via handleGatheringState
+        // Keep rooted but allow movement to resume exactly when bar completes (hide latency)
+        if (now >= localGathering.endsAt) {
+          // Optimistic completion – server will confirm via handleGatheringResult/idle; just unfreeze locally
+          localGathering = null;
+          setBarVisible(false);
+          hideShake();
+          // Do not show toast; wait for server result for loot
+        }
       }
-      return;
+      // If we just optimistically completed, fall through to prompt logic next frame; return now to avoid flicker
+      if (isGatheringActive()) return;
     }
     const local = getLocalEntity();
     if (!local) { hidePrompt(); return; }
@@ -434,6 +460,19 @@ export function createGatheringSystem(opts) {
         showCombatError('That resource is depleted. Try again in a few seconds.');
         return;
       }
+      // Optimistic rooted freeze – prediction matches server freeze without RTT delay
+      const now = Date.now();
+      localGathering = {
+        state: 'gathering',
+        nodeId: target.id,
+        startAt: now,
+        endsAt: now + GATHERING.GATHER_SECONDS * 1000,
+        progress: 0,
+      };
+      hidePrompt();
+      setBarVisible(true);
+      if (barLabel) barLabel.textContent = target.spec ? `Gathering ${target.spec.name}...` : 'Gathering...';
+      triggerShake(target.id);
       try { network.send({ type: MSG.GATHERING_START, nodeId: target.id }); } catch (e) {}
     });
   }
@@ -457,6 +496,7 @@ export function createGatheringSystem(opts) {
     shouldBlockWindows: () => false,
     handleGatheringState,
     handleGatheringResult,
+    handleGatheringError,
     handleCombatGathering,
     updatePromptAndCasting,
     _getBar: () => barEl,
