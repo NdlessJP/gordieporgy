@@ -64,7 +64,7 @@ import {
   validatePlayerName,
 } from '../shared/constants.js';
 import { isBehindTarget, lerpAngle, stepPlayerMovement, wrapAngle } from '../shared/movement.js';
-import { getSafeZoneAt, getSquareAt } from '../shared/world.js';
+import { getGroundHeight, getSafeZoneAt, getSquareAt } from '../shared/world.js';
 import {
   getQuestById,
   getTurnInNpcId,
@@ -4236,11 +4236,13 @@ function animate(nowMs) {
 
   if (localEnt) {
     const lx = prevPredicted.x + (predicted.x - prevPredicted.x) * subAlpha + reconcileOffset.x;
-    const ly = Math.max(
-      0,
-      prevPredicted.y + (predicted.y - prevPredicted.y) * subAlpha + reconcileOffset.y,
-    );
     const lz = prevPredicted.z + (predicted.z - prevPredicted.z) * subAlpha + reconcileOffset.z;
+    // Visual-only elevation: ground height follows terrain, physics stays flat (y=0) to avoid teleport
+    const gH = WORLD.ELEVATION.enabled ? getGroundHeight(lx, lz) : 0;
+    const ly = Math.max(
+      gH,
+      gH + prevPredicted.y + (predicted.y - prevPredicted.y) * subAlpha + reconcileOffset.y,
+    );
 
     localEnt.renderX = lx;
     localEnt.renderY = ly;

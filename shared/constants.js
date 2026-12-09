@@ -28,9 +28,9 @@ export const WORLD = {
   CAMP_SPAWN_MIN_RADIUS: 2.8,
   CAMP_SPAWN_MAX_RADIUS: 5.4,
   CAMP_PLAZA_RADIUS: 11.5,
-  // —— Elevation (Hordes.io low-poly stylized) —— disabled for hotfix
+  // —— Elevation (Hordes.io low-poly stylized) —— visual-only (physics flat to avoid teleport)
   ELEVATION: {
-    enabled: false,
+    enabled: true,
     amplitude: 14.0,
     frequency: 0.0038,
     octaves: 4,
