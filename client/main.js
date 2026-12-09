@@ -3130,35 +3130,34 @@ function reconcileLocalPlayer(serverPlayer) {
   const dz = oldZ - reconciled.z;
   const errDist = Math.hypot(dx, dy, dz);
   _dbgLastErr = errDist; _dbgSnapCount++;
-  // Log with yaw diff and moveOpts for safe-zone diagnosis
-  if(errDist > 0.22){
-    _dbgTeleportCount += errDist > 0.7 ? 1 : 0;
+  // 0.525 = 1 tick @10.5u/s is normal 50ms lag, not a teleport — don't spam log
+  if(errDist > 0.62){
+    _dbgTeleportCount += errDist > 1.0 ? 1 : 0;
     const pendSeqs = pendingInputs.length ? `${pendingInputs[0].seq}..${pendingInputs[pendingInputs.length-1].seq}` : 'empty';
     const yawDiff = wrapAngle((oldYaw||0) - reconciled.yaw);
     const mo = moveOpts || getLocalMoveOptions();
-    const fwd0 = pendingInputs.length ? pendingInputs[0].forward : (predicted.vx ? 1 : 0);
+    const fwd0 = pendingInputs.length ? pendingInputs[0].forward : 0;
     const srvDbg = `srvCan${serverPlayer.dbgCanMove} srvSp${serverPlayer.dbgSpeed} srvQ${serverPlayer.dbgQ} srvIn${serverPlayer.dbgLastIn}`;
     console.warn(`[move] err=${errDist.toFixed(3)} from ${oldX.toFixed(2)},${oldZ.toFixed(2)}→${reconciled.x.toFixed(2)},${reconciled.z.toFixed(2)} srv=${serverPlayer.x.toFixed(2)},${serverPlayer.z.toFixed(2)} pend=${pendingInputs.length}(${pendSeqs}) srvSeq=${serverPlayer.seq} ${srvDbg} off=${reconcileOffset.x.toFixed(2)},${reconcileOffset.z.toFixed(2)} yawDiff=${yawDiff.toFixed(3)} steer=${input.getMouseState().isSteering} canMove=${mo.canMove} spdMul=${(mo.speedMultiplier||0).toFixed(2)} fwd0=${fwd0} srvYaw=${serverPlayer.yaw.toFixed(2)} oldYaw=${(oldYaw||0).toFixed(2)} vx=${(oldVx||0).toFixed(2)}/${serverPlayer.vx}` );
   }
 
-  // Snap only on huge errors (dash/blink/respawn); otherwise distribute correction over ~400ms so 1m error is not a teleport
   if (errDist > 3.8) {
     reconcileOffset.x = 0; reconcileOffset.y = 0; reconcileOffset.z = 0;
     prevPredicted = { ...reconciled };
-  } else if (errDist < 0.06) {
-    // tiny jitter — absorb without visual correction
-    predicted = reconciled;
-    // keep prevPredicted as is for smooth interpolation
-  } else {
-    // Spread correction: only apply 35% immediately to offset, rest via next reconciles — feels like slight rubber-band not teleport
-    const k = 0.35; // fraction applied this frame
+  } else if (errDist < 0.65) {
+    // 1-tick 0.525m lag is normal — absorb with tiny 8% correction, not teleport (was 35% which still visible as jitter)
+    const k = 0.08;
     reconcileOffset.x += dx * k;
     reconcileOffset.y += dy * k;
     reconcileOffset.z += dz * k;
-    // Adjust prevPredicted partially so sub-tick interpolation does not snap
-    prevPredicted.x -= dx * (1 - k) * 0.5;
-    prevPredicted.y -= dy * (1 - k) * 0.5;
-    prevPredicted.z -= dz * (1 - k) * 0.5;
+  } else {
+    const k = 0.28;
+    reconcileOffset.x += dx * k;
+    reconcileOffset.y += dy * k;
+    reconcileOffset.z += dz * k;
+    prevPredicted.x -= dx * (1 - k) * 0.25;
+    prevPredicted.y -= dy * (1 - k) * 0.25;
+    prevPredicted.z -= dz * (1 - k) * 0.25;
   }
 
   // Only adopt server yaw when no unacked turning/steering inputs remain
