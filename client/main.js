@@ -3136,7 +3136,9 @@ function reconcileLocalPlayer(serverPlayer) {
     const pendSeqs = pendingInputs.length ? `${pendingInputs[0].seq}..${pendingInputs[pendingInputs.length-1].seq}` : 'empty';
     const yawDiff = wrapAngle((oldYaw||0) - reconciled.yaw);
     const mo = moveOpts || getLocalMoveOptions();
-    console.warn(`[move] err=${errDist.toFixed(3)} from ${oldX.toFixed(2)},${oldZ.toFixed(2)}→${reconciled.x.toFixed(2)},${reconciled.z.toFixed(2)} srv=${serverPlayer.x.toFixed(2)},${serverPlayer.z.toFixed(2)} pend=${pendingInputs.length}(${pendSeqs}) srvSeq=${serverPlayer.seq} off=${reconcileOffset.x.toFixed(2)},${reconcileOffset.z.toFixed(2)} yawDiff=${yawDiff.toFixed(3)} steer=${input.getMouseState().isSteering} canMove=${mo.canMove} spdMul=${(mo.speedMultiplier||0).toFixed(2)} srvYaw=${serverPlayer.yaw.toFixed(2)} oldYaw=${(oldYaw||0).toFixed(2)} vx=${(oldVx||0).toFixed(2)}/${serverPlayer.vx}` );
+    const fwd0 = pendingInputs.length ? pendingInputs[0].forward : (predicted.vx ? 1 : 0);
+    const srvDbg = `srvCan${serverPlayer.dbgCanMove} srvSp${serverPlayer.dbgSpeed} srvQ${serverPlayer.dbgQ} srvIn${serverPlayer.dbgLastIn}`;
+    console.warn(`[move] err=${errDist.toFixed(3)} from ${oldX.toFixed(2)},${oldZ.toFixed(2)}→${reconciled.x.toFixed(2)},${reconciled.z.toFixed(2)} srv=${serverPlayer.x.toFixed(2)},${serverPlayer.z.toFixed(2)} pend=${pendingInputs.length}(${pendSeqs}) srvSeq=${serverPlayer.seq} ${srvDbg} off=${reconcileOffset.x.toFixed(2)},${reconcileOffset.z.toFixed(2)} yawDiff=${yawDiff.toFixed(3)} steer=${input.getMouseState().isSteering} canMove=${mo.canMove} spdMul=${(mo.speedMultiplier||0).toFixed(2)} fwd0=${fwd0} srvYaw=${serverPlayer.yaw.toFixed(2)} oldYaw=${(oldYaw||0).toFixed(2)} vx=${(oldVx||0).toFixed(2)}/${serverPlayer.vx}` );
   }
 
   // Snap only on huge errors (dash/blink/respawn); otherwise distribute correction over ~400ms so 1m error is not a teleport
@@ -4156,7 +4158,7 @@ function animate(nowMs) {
     tickAccumulator = TICK_DT;
   }
   let steps = 0;
-  while (tickAccumulator >= TICK_DT && steps < 3) {
+  while (tickAccumulator >= TICK_DT && steps < 1) {
     tickAccumulator -= TICK_DT;
     steps++;
 

@@ -2162,6 +2162,14 @@ function tick() {
     if (serializedFx) entry.fx = serializedFx;
     const serializedCast = serializeActiveCast(player, now);
     if (serializedCast) entry.cast = serializedCast;
+    // Debug: send server move state so client can log mismatches (canMove/speedMult/busy)
+    try {
+      const dbgMovable = canEntityMove(player) && !(() => { try { return fishingManager.isFishing(player.id) || gatheringManager.isGathering(player.id); } catch(e){ return false; }})();
+      entry.dbgCanMove = dbgMovable ? 1 : 0;
+      entry.dbgSpeed = Math.round(getMoveSpeedMultiplier(player)*100)/100;
+      entry.dbgQ = player.inputQueue.length;
+      entry.dbgLastIn = player.lastInput ? `${player.lastInput.forward},${player.lastInput.turn}` : '';
+    } catch(e){}
     snapshotPlayers.push(entry);
   }
 
