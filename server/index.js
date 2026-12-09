@@ -132,7 +132,7 @@ const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const PORT = Number(process.env.PORT) || SERVER_PORT;
 const HOST = process.env.HOST || '0.0.0.0';
 const MAX_PLAYERS = 100;
-const MAX_INPUT_QUEUE = 4;
+const MAX_INPUT_QUEUE = 16;
 const RANGE_LEEWAY = 0.85; // Small latency/hitbox cushion so melee chases feel responsive
 
 const MIME_TYPES = {

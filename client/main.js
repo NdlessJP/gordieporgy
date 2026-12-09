@@ -3102,6 +3102,22 @@ function reconcileLocalPlayer(serverPlayer) {
     }
   }
 
+  // If pending blew up (>30), server is lagging/dropping — snap to server to avoid rubber-band teleport
+  if(pendingInputs.length > 30){
+    console.warn(`[move] pend overflow ${pendingInputs.length} seq ${serverPlayer.seq} — flushing pending and snapping`);
+    pendingInputs.length = 0;
+    reconcileOffset.x=0; reconcileOffset.y=0; reconcileOffset.z=0;
+    prevPredicted={...reconciled};
+    predicted=reconciled;
+    _dbgTeleportCount++;
+    try{ ensureDebugHUD(); }catch(e){}
+    // update HUD and return early
+    try{
+      const eEl=document.getElementById('dbg-err'); if(eEl) eEl.textContent=`err FLUSH pend 0`;
+      const pEl=document.getElementById('dbg-pend'); if(pEl) pEl.textContent=`pend 0 seq ${serverPlayer.seq||0} FLUSHED`;
+    }catch(e){}
+    return;
+  }
   const moveOpts = getLocalMoveOptions();
   for (let i = 0; i < pendingInputs.length; i++) {
     stepPlayerMovement(reconciled, pendingInputs[i], TICK_DT, world.worldData, moveOpts);
@@ -3112,24 +3128,31 @@ function reconcileLocalPlayer(serverPlayer) {
   const dz = oldZ - reconciled.z;
   const errDist = Math.hypot(dx, dy, dz);
   _dbgLastErr = errDist; _dbgSnapCount++;
-  if(errDist > 0.35){
-    _dbgTeleportCount += errDist > 1.0 ? 1 : 0;
-    console.warn(`[move] reconcile err=${errDist.toFixed(3)} from ${oldX.toFixed(2)},${oldZ.toFixed(2)} to ${reconciled.x.toFixed(2)},${reconciled.z.toFixed(2)} pending=${pendingInputs.length} seq=${serverPlayer.seq} off=${reconcileOffset.x.toFixed(2)},${reconcileOffset.z.toFixed(2)}`);
+  if(errDist > 0.25){
+    _dbgTeleportCount += errDist > 0.8 ? 1 : 0;
+    // dump pending seq range for diagnosis
+    const pendSeqs = pendingInputs.length ? `${pendingInputs[0].seq}..${pendingInputs[pendingInputs.length-1].seq}` : 'empty';
+    console.warn(`[move] err=${errDist.toFixed(3)} from ${oldX.toFixed(2)},${oldZ.toFixed(2)}→${reconciled.x.toFixed(2)},${reconciled.z.toFixed(2)} srv=${serverPlayer.x.toFixed(2)},${serverPlayer.z.toFixed(2)} pend=${pendingInputs.length}(${pendSeqs}) srvSeq=${serverPlayer.seq} off=${reconcileOffset.x.toFixed(2)},${reconcileOffset.z.toFixed(2)} yawErr=${(wrapAngle(oldX-reconciled.x)).toFixed(2)} steer=${input.getMouseState().isSteering}`);
   }
 
-  // Instant dash / blink / respawn snaps cleanly without rubber-banding
+  // Only snap hard on real teleports (>3.2); otherwise smooth
   if (errDist > 3.2) {
     reconcileOffset.x = 0;
     reconcileOffset.y = 0;
     reconcileOffset.z = 0;
     prevPredicted = { ...reconciled };
   } else {
-    prevPredicted.x -= dx;
-    prevPredicted.y -= dy;
-    prevPredicted.z -= dz;
-    reconcileOffset.x += dx;
-    reconcileOffset.y += dy;
-    reconcileOffset.z += dz;
+    // clamp per-frame correction to avoid visible pop when err ~1.0 (e.g. leaving safe zone)
+    const clamp = 1.2;
+    const cx = Math.max(-clamp, Math.min(clamp, dx));
+    const cy = Math.max(-clamp, Math.min(clamp, dy));
+    const cz = Math.max(-clamp, Math.min(clamp, dz));
+    prevPredicted.x -= cx;
+    prevPredicted.y -= cy;
+    prevPredicted.z -= cz;
+    reconcileOffset.x += cx;
+    reconcileOffset.y += cy;
+    reconcileOffset.z += cz;
   }
 
   // Only adopt server yaw when no unacked turning/steering inputs remain
@@ -3138,14 +3161,17 @@ function reconcileLocalPlayer(serverPlayer) {
   }
 
   predicted = reconciled;
-  // update debug HUD
+  // update debug HUD — now shows pend seq range
   try{
     ensureDebugHUD();
     const eEl=document.getElementById('dbg-err');
     const pEl=document.getElementById('dbg-pend');
     const gEl=document.getElementById('dbg-ping');
     if(eEl) eEl.textContent=`err ${errDist.toFixed(3)} (tele ${_dbgTeleportCount})`;
-    if(pEl) pEl.textContent=`pend ${pendingInputs.length} seq ${serverPlayer.seq||0} off ${reconcileOffset.x.toFixed(2)}/${reconcileOffset.z.toFixed(2)}`;
+    if(pEl){
+      const rng = pendingInputs.length ? `${pendingInputs[0].seq}-${pendingInputs[pendingInputs.length-1].seq}` : '0';
+      pEl.textContent=`pend ${pendingInputs.length}(${rng}) srvSeq ${serverPlayer.seq||0} off ${reconcileOffset.x.toFixed(2)}/${reconcileOffset.z.toFixed(2)}`;
+    }
     if(gEl && typeof network.getPingMs==='function'){ const pm=network.getPingMs(); if(pm) gEl.textContent=`ping ${pm}ms snaps ${_dbgSnapCount}`; }
   }catch(e){}
 }
@@ -4120,6 +4146,11 @@ function animate(nowMs) {
   const moveOpts = getLocalMoveOptions();
   let keyTurnDeltaAccum = 0;
   tickAccumulator += dt;
+  // If browser tab was backgrounded, don't send a burst — just catch up one tick and reset
+  if (tickAccumulator > TICK_DT * 3.5) {
+    console.warn(`[move] tickAccum burst ${tickAccumulator.toFixed(3)} dt ${dt.toFixed(3)} — capping`);
+    tickAccumulator = TICK_DT;
+  }
   let steps = 0;
   while (tickAccumulator >= TICK_DT && steps < 3) {
     tickAccumulator -= TICK_DT;
@@ -4158,8 +4189,8 @@ function animate(nowMs) {
       network.sendInput(packet);
     }
   }
-  if (tickAccumulator > TICK_DT * 2) {
-    tickAccumulator = 0;
+  if (tickAccumulator >= TICK_DT * 0.5) {
+    // Keep fractional remainder for smooth sub-tick interpolation; don't zero — previous zero caused lost ticks and drift
   }
 
   // Keep camera tracking keyboard turns (A/D) & gently swinging behind when moving (never overrides LMB Free Look)
