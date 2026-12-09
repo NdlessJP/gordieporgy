@@ -20,7 +20,7 @@ export default {
   safeZoneRadius: 24,
 
   groundColor: '#5da84c',
-  groundPatchColor: '#539944',
+  groundPatchColor: null,
   pathColor: '#c9ad7c',
   cliffColor: '#76828a',
   paths: ['east', 'south'],

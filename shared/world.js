@@ -545,9 +545,9 @@ function compileSquare(def) {
     }
   }
 
-  // 5. Generate subtle deterministic flat ground detail patches (purely visual)
+  // 5. Ground patches disabled while elevation is on (flat discs clipped on deformed terrain)
   const patches = [];
-  if (def.groundPatchColor) {
+  if (def.groundPatchColor && !(WORLD.ELEVATION && WORLD.ELEVATION.enabled)) {
     for (let i = 0; i < 16; i++) {
       const px = (rng() * 2 - 1) * (half - 18);
       const pz = (rng() * 2 - 1) * (half - 18);

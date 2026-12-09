@@ -1404,8 +1404,9 @@ function buildSquareGroup(sq, ctx) {
   ground.receiveShadow = true;
   group.add(ground);
 
-  // 2. Subtle deterministic flat biome patches — now hugging deformed ground
-  if (sq.groundPatchColor && sq.patches.length > 0) {
+  // 2. Ground patches disabled on deformed terrain (caused floating green hexagons clipping through heightmap)
+  // Previously these were flat 7-gon discs at center height that z-fight on slopes — removed.
+  if (false && sq.groundPatchColor && sq.patches.length > 0) {
     const patchMat = flatMat(sq.groundPatchColor, { roughness: 0.98 });
     ctx.ownedMaterials.push(patchMat);
     for (const p of sq.patches) {
@@ -1415,9 +1416,6 @@ function buildSquareGroup(sq, ctx) {
       const gy = getGroundHeight(sq.centerX + p.x, sq.centerZ + p.z);
       m.position.set(p.x, gy + 0.015, p.z);
       m.receiveShadow = true;
-      // tilt to ground slope for Hordes flat-facet look
-      const n = getGroundNormal(sq.centerX + p.x, sq.centerZ + p.z);
-      // keep flat; could tilt via quaternion if steep
       group.add(m);
     }
   }
