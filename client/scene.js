@@ -1420,8 +1420,8 @@ function buildSquareGroup(sq, ctx) {
     }
   }
 
-  // 3. Dirt paths entering/leaving at exact edge midpoints so neighbors line up seamlessly — conform to terrain
-  if (sq.paths.length > 0) {
+  // 3. Paths disabled — will be redesigned later
+  if (false && sq.paths.length > 0) {
     const pathMat = flatMat(sq.pathColor, { roughness: 0.95 });
     ctx.ownedMaterials.push(pathMat);
     const pw = WORLD.PATH_WIDTH;
