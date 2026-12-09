@@ -133,8 +133,8 @@ export default {
 
   // 3 wild shoreline groups (Lv. 1–3), 180° rotated in Mire Wilds [3, 2]
   monsterGroups: [
-    { id: 'lakeside_slimes', type: 'pond_slime', count: 3, x: -38, z: -32, spread: 5.5 },
-    { id: 'lakeside_beetles', type: 'reed_beetle', count: 3, x: 40, z: -34, spread: 5.5 },
-    { id: 'lakeside_wisps', type: 'brook_wisp', count: 3, x: 36, z: 36, spread: 5.8 },
+    { id: 'lakeside_slimes', type: 'pond_slime', count: 3, x: -38, z: -32, spread: 7.5 },
+    { id: 'lakeside_beetles', type: 'reed_beetle', count: 3, x: 40, z: -34, spread: 7.5 },
+    { id: 'lakeside_wisps', type: 'brook_wisp', count: 3, x: 36, z: 36, spread: 8 },
   ],
 };

@@ -61,10 +61,10 @@ export default {
       { kind: 'hay_bale', x: -9.2, z: 14.2, rot: 0.35, scale: 0.95 },
       { kind: 'wood_stack', x: -14.5, z: 12.5, rot: 0.7, scale: 0.9 },
 
-      // --- Gathering nodes (spaced to meadow edge, easy to find) ---
-      { kind: 'oak_tree', x: -52, z: -48, rot: 0.2 },
-      { kind: 'copper_vein', x: 48, z: 46, rot: -0.3 },
-      { kind: 'pine_tree', x: -42, z: 52, rot: 0.15 },
+      // --- Gathering nodes (rebalanced to clearings, away from enemy camps) ---
+      { kind: 'oak_tree', x: -58, z: 8, rot: 0.2 },
+      { kind: 'copper_vein', x: 58, z: -6, rot: -0.3 },
+      { kind: 'pine_tree', x: 6, z: 58, rot: 0.15 },
     ],
 
     scatter: [
@@ -100,8 +100,8 @@ export default {
   ],
 
   monsterGroups: [
-    { id: 'meadow_slimes', type: 'meadow_slime', count: 3, x: -38, z: -32, spread: 5.5 },
-    { id: 'meadow_beetles', type: 'thorn_beetle', count: 3, x: 40, z: -34, spread: 5.5 },
-    { id: 'meadow_crawlers', type: 'fern_crawler', count: 3, x: 36, z: 38, spread: 5.8 },
+    { id: 'meadow_slimes', type: 'meadow_slime', count: 3, x: -38, z: -32, spread: 7.5 },
+    { id: 'meadow_beetles', type: 'thorn_beetle', count: 3, x: 40, z: -34, spread: 7.5 },
+    { id: 'meadow_crawlers', type: 'fern_crawler', count: 3, x: 36, z: 38, spread: 8 },
   ],
 };

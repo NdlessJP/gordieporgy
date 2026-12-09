@@ -69,10 +69,10 @@ export default {
 
   // 4 symmetrical outer groups (Lv. 4–5) + 1 strong elite stone golem in the center (Lv. 6)
   monsterGroups: [
-    { id: 'sc_sentries_west', type: 'bone_sentry', count: 3, x: -46, z: -42, spread: 6.0 },
-    { id: 'sc_sentries_east', type: 'bone_sentry', count: 3, x: 46, z: -42, spread: 6.0 },
-    { id: 'sc_reavers_west', type: 'dust_reaver', count: 3, x: -46, z: 42, spread: 6.0 },
-    { id: 'sc_reavers_east', type: 'dust_reaver', count: 3, x: 46, z: 42, spread: 6.0 },
+    { id: 'sc_sentries_west', type: 'bone_sentry', count: 3, x: -46, z: -42, spread: 8 },
+    { id: 'sc_sentries_east', type: 'bone_sentry', count: 3, x: 46, z: -42, spread: 8 },
+    { id: 'sc_reavers_west', type: 'dust_reaver', count: 3, x: -46, z: 42, spread: 8 },
+    { id: 'sc_reavers_east', type: 'dust_reaver', count: 3, x: 46, z: 42, spread: 8 },
     { id: 'sc_center_golem', type: 'crag_golem', count: 1, x: 0, z: 0, spread: 0 },
   ],
 };

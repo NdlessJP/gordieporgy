@@ -63,8 +63,8 @@ export default {
 
   // 3 corner frontier groups (Lv. 3–5), 180° rotated in Cragwatch Ridge [3, 0]
   monsterGroups: [
-    { id: 'mb_wisps', type: 'brook_wisp', count: 3, x: -42, z: -42, spread: 5.8 },
-    { id: 'mb_wolves', type: 'bramble_wolf', count: 3, x: 42, z: -38, spread: 6.0 },
-    { id: 'mb_hounds', type: 'timber_hound', count: 3, x: 44, z: 42, spread: 6.0 },
+    { id: 'mb_wisps', type: 'brook_wisp', count: 3, x: -42, z: -42, spread: 8 },
+    { id: 'mb_wolves', type: 'bramble_wolf', count: 3, x: 42, z: -38, spread: 8 },
+    { id: 'mb_hounds', type: 'timber_hound', count: 3, x: 44, z: 42, spread: 8 },
   ],
 };

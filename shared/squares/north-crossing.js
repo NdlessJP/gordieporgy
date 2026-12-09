@@ -66,10 +66,10 @@ export default {
 
   // 4 symmetrical outer groups (Lv. 4–5) + 1 strong elite monster in the center (Lv. 6)
   monsterGroups: [
-    { id: 'nc_wolves_west', type: 'bramble_wolf', count: 3, x: -46, z: -42, spread: 6.0 },
-    { id: 'nc_wolves_east', type: 'bramble_wolf', count: 3, x: 46, z: -42, spread: 6.0 },
-    { id: 'nc_hounds_west', type: 'timber_hound', count: 3, x: -46, z: 42, spread: 6.0 },
-    { id: 'nc_hounds_east', type: 'timber_hound', count: 3, x: 46, z: 42, spread: 6.0 },
+    { id: 'nc_wolves_west', type: 'bramble_wolf', count: 3, x: -46, z: -42, spread: 8 },
+    { id: 'nc_wolves_east', type: 'bramble_wolf', count: 3, x: 46, z: -42, spread: 8 },
+    { id: 'nc_hounds_west', type: 'timber_hound', count: 3, x: -46, z: 42, spread: 8 },
+    { id: 'nc_hounds_east', type: 'timber_hound', count: 3, x: 46, z: 42, spread: 8 },
     { id: 'nc_center_bear', type: 'briar_bear', count: 1, x: 0, z: 0, spread: 0 },
   ],
 };

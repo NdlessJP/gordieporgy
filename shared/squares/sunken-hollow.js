@@ -64,9 +64,9 @@ export default {
 
   // 4 contested frontier groups (Lv. 4–5) — exact 180° rotational mirror (-x, -z) of Bramble Basin
   monsterGroups: [
-    { id: 'sh_sentries_e', type: 'bone_sentry', count: 3, x: 46, z: 42, spread: 6.0 },
-    { id: 'sh_sentries_w', type: 'bone_sentry', count: 3, x: -46, z: 42, spread: 6.0 },
-    { id: 'sh_reavers_e', type: 'dust_reaver', count: 3, x: 44, z: -44, spread: 6.0 },
-    { id: 'sh_reavers_w', type: 'dust_reaver', count: 3, x: -44, z: -44, spread: 6.0 },
+    { id: 'sh_sentries_e', type: 'bone_sentry', count: 3, x: 46, z: 42, spread: 8 },
+    { id: 'sh_sentries_w', type: 'bone_sentry', count: 3, x: -46, z: 42, spread: 8 },
+    { id: 'sh_reavers_e', type: 'dust_reaver', count: 3, x: 44, z: -44, spread: 8 },
+    { id: 'sh_reavers_w', type: 'dust_reaver', count: 3, x: -44, z: -44, spread: 8 },
   ],
 };
