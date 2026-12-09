@@ -2195,10 +2195,11 @@ function tick() {
     snapshotMonsters.push(entry);
   }
 
-  // Gathering nodes depleted states for visuals (only send depleted ones sparse, but small payload so send all)
+  // Gathering nodes: throttle to 1/sec (was every tick = 1494*20 = huge 1.5MB/s causing input lag/pend overflow)
   let gatheringNodesSnapshot = null;
-  try { gatheringNodesSnapshot = gatheringManager.getNodesForSnapshot(); } catch(e){}
-  // Note: static fields (name, team, classId, appearance) are NEVER sent in snapshots
+  if (serverTick % 20 === 0) {
+    try { gatheringNodesSnapshot = gatheringManager.getNodesForSnapshot(); } catch(e){}
+  }
   broadcastJson({
     type: MSG.SNAPSHOT,
     tick: serverTick,
