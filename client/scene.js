@@ -1375,7 +1375,8 @@ function buildSquareGroup(sq, ctx) {
     const pos = tmp.attributes.position;
     for(let i=0;i<pos.count;i++){
       const lx = pos.getX(i), lz = pos.getY(i);
-      pos.setZ(i, getGroundHeight(sq.centerX + lx, sq.centerZ + lz));
+      // Plane Y becomes -world Z after rotation.x=-PI/2, so sample with -lz
+      pos.setZ(i, getGroundHeight(sq.centerX + lx, sq.centerZ - lz));
     }
     const deformed = tmp.toNonIndexed();
     deformed.computeVertexNormals();

@@ -4239,10 +4239,8 @@ function animate(nowMs) {
     const lz = prevPredicted.z + (predicted.z - prevPredicted.z) * subAlpha + reconcileOffset.z;
     // Visual-only elevation: ground height follows terrain, physics stays flat (y=0) to avoid teleport
     const gH = WORLD.ELEVATION.enabled ? getGroundHeight(lx, lz) : 0;
-    const ly = Math.max(
-      gH,
-      gH + prevPredicted.y + (predicted.y - prevPredicted.y) * subAlpha + reconcileOffset.y,
-    );
+    const jumpH = prevPredicted.y + (predicted.y - prevPredicted.y) * subAlpha + reconcileOffset.y;
+    const ly = gH + Math.max(0, jumpH) + 0.015; // 1.5cm lift to avoid z-fighting with ground
 
     localEnt.renderX = lx;
     localEnt.renderY = ly;

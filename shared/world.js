@@ -100,6 +100,23 @@ export function getGroundHeight(worldX, worldZ){
     const t = blend*E.terraceBlend + (1-E.terraceBlend);
     h = lerp(terrace, h, t*0.55 + 0.45);
   }
+  // Flatten camp safe zones to stable plateaus (prevents spawning in -14m valley)
+  try {
+    const wd = typeof cachedWorld !== 'undefined' && cachedWorld ? cachedWorld : null;
+    const zones = wd ? wd.safeZones : [];
+    for (const sz of zones) {
+      const d = Math.hypot(worldX - sz.worldX, worldZ - sz.worldZ);
+      const r = sz.radius + 8; // 8m feather
+      if (d < r) {
+        const t = 1 - Math.max(0, Math.min(1, (d - (sz.radius - 2)) / 8));
+        const s = t*t*(3-2*t);
+        // Target flat height: average ground height at zone center smoothed
+        const centerH = fbm(sz.worldX*E.frequency, sz.worldZ*E.frequency, E.octaves, E.lacunarity, E.persistence, 1) * E.amplitude * 0.15;
+        h = lerp(h, centerH, s*0.96);
+        break;
+      }
+    }
+  } catch(e){}
   // Flatten sinusoidal path
   const dPath = Math.abs(worldZ - pathCenterZ(worldX));
   if(dPath < E.pathHalfWidth + 2.4){
