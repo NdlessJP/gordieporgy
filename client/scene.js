@@ -1301,54 +1301,74 @@ g.scale.setScalar(scale);
 }
 
 /**
- * Automatically build a rugged low-poly cliff ridge along one outer edge of a square
- * when there is NO neighboring square across that edge.
+ * Build a calm water plane beyond an outer edge where no square exists.
+ * Replaces the old floating-rock cliff walls with a clean ocean/horizon.
  */
-function buildCliffEdge(dir, cliffColor, seedStr, ownedMaterials) {
+function buildWaterEdge(dir, ownedMaterials) {
   const half = WORLD.SQUARE_HALF;
-  const rng = createRng(hashString(seedStr));
   const group = new THREE.Group();
+  const waterDepth = 420; // How far water extends past the border
+  const span = WORLD.SQUARE_SIZE + waterDepth * 0.25;
 
-  const baseColor = new THREE.Color(cliffColor);
-  const lightShade = baseColor.clone().multiplyScalar(1.14);
-  const darkShade = baseColor.clone().multiplyScalar(0.8);
-  const matA = flatMat(baseColor.getHex(), { roughness: 0.95 });
-  const matB = flatMat(lightShade.getHex(), { roughness: 0.94 });
-  const matC = flatMat(darkShade.getHex(), { roughness: 0.96 });
-  ownedMaterials.push(matA, matB, matC);
-  const mats = [matA, matB, matC];
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: '#1f6fb5',
+    roughness: 0.42,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.96,
+  });
+  // Slightly darker deep water beyond the shore
+  const deepMat = new THREE.MeshStandardMaterial({
+    color: '#144a7a',
+    roughness: 0.45,
+    metalness: 0.12,
+    transparent: true,
+    opacity: 1,
+  });
+  ownedMaterials.push(waterMat, deepMat);
 
-  const segments = 22;
-  const span = WORLD.SQUARE_SIZE + 14; // Slight corner overlap prevents hairline gaps
+  const waterY = -7.2; // Just below beach dip (-7.5) so it reads as waterline
+  const shoreW = WORLD.SQUARE_SIZE;
+  const shoreD = 36;
 
-  for (let i = 0; i < segments; i++) {
-    const frac = i / (segments - 1);
-    const along = -span * 0.5 + frac * span + (rng() - 0.5) * 3.0;
-    const height = 8.5 + rng() * 9.5;
-    const width = 9.0 + rng() * 5.0;
-    const depth = 6.2 + rng() * 4.5;
-    const outward = half + depth * 0.36; // Inner base stops right around ±(half - 2.6)
+  // Shore strip hugging the border (lighter, shallow water / wet sand tint)
+  const shoreGeo = new THREE.PlaneGeometry(shoreW + 22, shoreD);
+  const shore = new THREE.Mesh(shoreGeo, waterMat);
+  shore.rotation.x = -Math.PI / 2;
 
-    const rock = new THREE.Mesh(GEO.cliffBlock, mats[i % mats.length]);
-    if (dir === 'north') {
-      rock.position.set(along, height * 0.42, -outward);
-      rock.scale.set(width * 0.65, height * 0.62, depth * 0.6);
-    } else if (dir === 'south') {
-      rock.position.set(along, height * 0.42, outward);
-      rock.scale.set(width * 0.65, height * 0.62, depth * 0.6);
-    } else if (dir === 'west') {
-      rock.position.set(-outward, height * 0.42, along);
-      rock.scale.set(depth * 0.6, height * 0.62, width * 0.65);
-    } else {
-      rock.position.set(outward, height * 0.42, along);
-      rock.scale.set(depth * 0.6, height * 0.62, width * 0.65);
-    }
-    rock.rotation.set((rng() - 0.5) * 0.28, rng() * Math.PI * 2, (rng() - 0.5) * 0.28);
-    rock.receiveShadow = true;
-    rock.castShadow = true;
-    group.add(rock);
+  // Vast ocean extending beyond
+  const oceanGeo = new THREE.PlaneGeometry(span + waterDepth, waterDepth);
+  const ocean = new THREE.Mesh(oceanGeo, deepMat);
+  ocean.rotation.x = -Math.PI / 2;
+
+  if (dir === 'north') {
+    shore.position.set(0, waterY, -half - shoreD * 0.5 + 1);
+    ocean.position.set(0, waterY - 0.18, -half - shoreD - waterDepth * 0.5);
+  } else if (dir === 'south') {
+    shore.position.set(0, waterY, half + shoreD * 0.5 - 1);
+    ocean.position.set(0, waterY - 0.18, half + shoreD + waterDepth * 0.5);
+  } else if (dir === 'west') {
+    shore.rotation.z = Math.PI / 2;
+    ocean.rotation.z = Math.PI / 2;
+    // After rotation, swap axes for west/east — reuse same meshes rotated
+    shore.geometry.dispose();
+    shore.geometry = new THREE.PlaneGeometry(shoreD, shoreW + 22);
+    ocean.geometry.dispose();
+    ocean.geometry = new THREE.PlaneGeometry(waterDepth, span + waterDepth);
+    shore.position.set(-half - shoreD * 0.5 + 1, waterY, 0);
+    ocean.position.set(-half - shoreD - waterDepth * 0.5, waterY - 0.18, 0);
+  } else {
+    shore.geometry.dispose();
+    shore.geometry = new THREE.PlaneGeometry(shoreD, shoreW + 22);
+    ocean.geometry.dispose();
+    ocean.geometry = new THREE.PlaneGeometry(waterDepth, span + waterDepth);
+    shore.position.set(half + shoreD * 0.5 - 1, waterY, 0);
+    ocean.position.set(half + shoreD + waterDepth * 0.5, waterY - 0.18, 0);
   }
 
+  shore.receiveShadow = true;
+  group.add(shore);
+  group.add(ocean);
   return group;
 }
 
@@ -1518,11 +1538,10 @@ function buildSquareGroup(sq, ctx) {
     group.add(prop);
   }
 
-  // 6. Automatic cliff borders ONLY on edges with NO neighboring square
+  // 6. Water borders on every outer edge (no neighbor) — clean ocean horizon
   for (const dir of ['north', 'south', 'east', 'west']) {
     if (!sq.neighbors[dir]) {
-      const cliffs = buildCliffEdge(dir, sq.cliffColor, `${sq.id}:${dir}`, ctx.ownedMaterials);
-      group.add(cliffs);
+      group.add(buildWaterEdge(dir, ctx.ownedMaterials));
     }
   }
 

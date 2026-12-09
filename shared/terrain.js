@@ -80,9 +80,11 @@ class TerrainChunk {
             const edge = Math.max(dx, dz);
             if(edge > 0){
               const t = Math.min(1, edge / E.borderWidth);
-              const steep = Math.pow(t*t*(3-2*t), 1.85);
-              const jag = fbm(wx*0.018, wz*0.018, 2, 2, 0.5, 1)*3 + fbm(wx*0.04, wz*0.04, 2, 2, 0.5, 1)*1.2;
-              h += steep * E.borderHeight + t*4 + jag * t * 0.6;
+              const shore = Math.pow(t*t*(3-2*t), 1.35);
+              const jag = fbm(wx*0.018, wz*0.018, 2, 2, 0.5, 1)*1.1;
+              const waterLevel = -7.5;
+              // Shore slopes down toward water — gentle beach blend, not a cliff wall
+              h = lerp(h, waterLevel + jag * 0.9, shore * 0.92);
             }
           }
         }
@@ -188,9 +190,10 @@ export function getTerrainHeight(wx,wz){
     const edge = Math.max(dx, dz);
     if(edge > 0){
       const t = Math.min(1, edge / E.borderWidth);
-      const steep = Math.pow(t*t*(3-2*t), 1.85);
-      const jag = fbm(wx*0.018, wz*0.018, 2, 2, 0.5, 1)*3 + fbm(wx*0.04, wz*0.04, 2, 2, 0.5, 1)*1.2;
-      h += steep * E.borderHeight + t*4 + jag * t * 0.6;
+      const shore = Math.pow(t*t*(3-2*t), 1.35);
+      const jag = fbm(wx*0.018, wz*0.018, 2, 2, 0.5, 1)*1.1;
+      const waterLevel = -7.5;
+      h = lerp(h, waterLevel + jag * 0.9, shore * 0.92);
     }
   }
   return h;
