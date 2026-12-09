@@ -56,7 +56,7 @@ class TerrainChunk {
     this.dirty=true;
   }
   idx(ix,iz){ return iz*TERRAIN_CFG.verts + ix; }
-  bake(worldBounds, campPlateaus, campTargets){
+  bake(worldBounds){
     const E=WORLD.ELEVATION;
     for(let iz=0; iz<TERRAIN_CFG.verts; iz++){
       for(let ix=0; ix<TERRAIN_CFG.verts; ix++){
@@ -74,14 +74,6 @@ class TerrainChunk {
             const t = blend*E.terraceBlend + (1-E.terraceBlend);
             h = lerp(terrace, h, t*0.55 + 0.45);
           }
-          // paths disabled — will be redesigned later
-          // const dPath = Math.abs(wz - pathCenterZ(wx));
-          // if(dPath < E.pathHalfWidth + 2.4){
-          //   const pathH = 1.2 + fbm(wx*0.03, wz*0.03, 2, 2, 0.5, 1)*0.6;
-          //   const blend = 1 - Math.max(0, Math.min(1, (dPath - (E.pathHalfWidth-1.2)) / 2.4));
-          //   const s = blend*blend*(3-2*blend);
-          //   h = lerp(h, pathH, s*0.92);
-          // }
           if(worldBounds){
             const dx = Math.max(0, Math.abs(wx) - (worldBounds.halfX - E.borderWidth));
             const dz = Math.max(0, Math.abs(wz) - (worldBounds.halfZ - E.borderWidth));
@@ -91,20 +83,6 @@ class TerrainChunk {
               const steep = Math.pow(t*t*(3-2*t), 1.85);
               const jag = fbm(wx*0.018, wz*0.018, 2, 2, 0.5, 1)*3 + fbm(wx*0.04, wz*0.04, 2, 2, 0.5, 1)*1.2;
               h += steep * E.borderHeight + t*4 + jag * t * 0.6;
-            }
-          }
-          if(campPlateaus && campTargets){
-            for(let ci=0; ci<campPlateaus.length; ci++){
-              const cp=campPlateaus[ci];
-              const dist=Math.hypot(wx-cp.wx, wz-cp.wz);
-              if(dist < cp.r){
-                const target=campTargets[ci];
-                let blend = dist <= cp.innerR ? 1 : 1 - (dist - cp.innerR)/(cp.r - cp.innerR);
-                blend = blend*blend*(3-2*blend);
-                // softer plateau — 0.85 inner, feathered edge
-                const strength = dist <= cp.innerR ? 0.88 : 0.88 * blend;
-                h = lerp(h, target, strength);
-              }
             }
           }
         }
@@ -124,7 +102,6 @@ class TerrainChunk {
     this.dirty=false;
   }
   sample(lx,lz){
-    // bilinear from local 0..chunkSize
     const u = lx / TERRAIN_CFG.chunkSize * TERRAIN_CFG.segs;
     const v = lz / TERRAIN_CFG.chunkSize * TERRAIN_CFG.segs;
     const ix = Math.floor(u), iz = Math.floor(v);
@@ -150,7 +127,6 @@ let chunksList=[];
 let bakedBounds=null;
 
 function buildChunks(squares){
-  // determine bounds from squares (support both raw defs with grid and compiled with col/row)
   let minC=Infinity,maxC=-Infinity,minR=Infinity,maxR=-Infinity;
   for(const sq of squares){
     const c = sq.grid?.col ?? sq.col;
@@ -162,42 +138,12 @@ function buildChunks(squares){
   const halfZ = ((maxR-minR+1)*200)/2;
   bakedBounds={ halfX, halfZ };
   chunksByKey.clear(); chunksList=[];
-  // camp plateaus for flattening
-  const campPlateaus = [];
-  for(const sq of squares){
-    if(sq.type==='camp'){
-      let wx,wz,rad;
-      if(sq.safeZone){ wx=sq.safeZone.worldX; wz=sq.safeZone.worldZ; rad=sq.safeZone.radius; }
-      else if(sq.spawnPoint){ const cx=(sq.grid?.col??sq.col)*200; const cz=(sq.grid?.row??sq.row)*200; wx=cx+(sq.spawnPoint.x||0); wz=cz+(sq.spawnPoint.z||0); rad=sq.safeZoneRadius||24; }
-      else continue;
-      // wider gentle falloff (24→42) prevents visible plateau ring / mesa wall
-      campPlateaus.push({ wx, wz, r:(rad||24)+18, innerR: (rad||24)-2 });
-    }
-  }
-  // camp plateaus: flatten to natural center height (no mesa) — smooths camp so tents don't clip
-  let campTargets = null;
-  if(campPlateaus.length && WORLD.ELEVATION?.enabled){
-    campTargets = campPlateaus.map(p=>{
-      let h = fbm(p.wx*WORLD.ELEVATION.frequency, p.wz*WORLD.ELEVATION.frequency, WORLD.ELEVATION.octaves, WORLD.ELEVATION.lacunarity, WORLD.ELEVATION.persistence, 1) * WORLD.ELEVATION.amplitude;
-      const ridge = 1 - Math.abs(fbm(p.wx*0.005, p.wz*0.005, 2, 2, 0.5, 1));
-      h += ridge*ridge*5;
-      if(h > 4 && WORLD.ELEVATION.terraceStep > 0.1){
-        const terrace = Math.floor((h-4)/WORLD.ELEVATION.terraceStep)*WORLD.ELEVATION.terraceStep + 4;
-        const frac = (h - terrace)/WORLD.ELEVATION.terraceStep;
-        const blend = (frac*frac*(3-2*frac));
-        const t = blend*WORLD.ELEVATION.terraceBlend + (1-WORLD.ELEVATION.terraceBlend);
-        h = lerp(terrace, h, t*0.55 + 0.45);
-      }
-      // no path/border at camp centers — use natural height, keeps plateau at valley level not raised mesa
-      return h;
-    });
-  }
   for(let r=minR; r<=maxR; r++){
     for(let c=minC; c<=maxC; c++){
       const originX = c*200 - 100;
       const originZ = r*200 - 100;
       const ch=new TerrainChunk(c,r,originX,originZ);
-      ch.bake(bakedBounds, campPlateaus, campTargets);
+      ch.bake(bakedBounds);
       const key=`${c},${r}`;
       chunksByKey.set(key,ch);
       chunksList.push(ch);
@@ -218,8 +164,6 @@ export function ensureTerrain(squares){
 export function getTerrainHeight(wx,wz){
   const E=WORLD.ELEVATION;
   if(!E || !E.enabled) return 0;
-  // fast path: find chunk
-  // worldToGrid with 200 size
   const col=Math.floor((wx+100)/200);
   const row=Math.floor((wz+100)/200);
   const key=`${col},${row}`;
@@ -228,7 +172,6 @@ export function getTerrainHeight(wx,wz){
     const h=ch.sampleWorld(wx,wz);
     if(h!==null) return h;
   }
-  // fallback to direct FBM (for out-of-bounds probes)
   let h = fbm(wx*E.frequency, wz*E.frequency, E.octaves, E.lacunarity, E.persistence, 1) * E.amplitude;
   const ridge = 1 - Math.abs(fbm(wx*0.005, wz*0.005, 2, 2, 0.5, 1));
   h += ridge*ridge*5;
@@ -239,7 +182,6 @@ export function getTerrainHeight(wx,wz){
     const t = blend*E.terraceBlend + (1-E.terraceBlend);
     h = lerp(terrace, h, t*0.55 + 0.45);
   }
-  // path flatten disabled
   if(bakedBounds){
     const dx = Math.max(0, Math.abs(wx) - (bakedBounds.halfX - E.borderWidth));
     const dz = Math.max(0, Math.abs(wz) - (bakedBounds.halfZ - E.borderWidth));
@@ -266,7 +208,6 @@ export function isTerrainSteep(wx,wz){
   return getTerrainNormal(wx,wz).slope >= (WORLD.ELEVATION?.maxSlope ?? 0.95);
 }
 
-// Serialization for editor save/load
 export function serializeTerrain(){
   return {
     version:2,
