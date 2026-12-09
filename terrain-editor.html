@@ -1,0 +1,1057 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Verdant Realms — Terrain & Map Builder</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0e141c;font-family:Inter,system-ui,sans-serif}
+  canvas{display:block}
+  /* Top bar */
+  #topbar{position:fixed;top:0;left:0;right:0;height:54px;background:rgba(14,20,28,0.92);border-bottom:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;gap:12px;padding:0 14px;z-index:30;backdrop-filter:blur(12px)}
+  #topbar h1{font:800 14px/1 Inter;color:#fff;letter-spacing:0.04em;margin:0}
+  #topbar .sub{font:500 11px/1 Inter;color:#9ab0c8}
+  .pill{padding:6px 10px;border-radius:999px;font:700 11px/1 Inter;letter-spacing:0.06em;cursor:pointer;border:1px solid transparent;transition:all .15s}
+  .pill.active{background:#4ea3ff;color:#0a1220;border-color:#7ec0ff}
+  .pill.idle{background:rgba(255,255,255,0.08);color:#cfe2ff;border-color:rgba(255,255,255,0.12)}
+  .pill.idle:hover{background:rgba(255,255,255,0.14)}
+  #topbar .spacer{flex:1}
+  .top-actions{display:flex;gap:8px;align-items:center}
+  .btn{padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.08);color:#e6f0ff;font:600 12px/1 Inter;cursor:pointer}
+  .btn.primary{background:#4ea3ff;color:#0a1220;border-color:#7ec0ff;font-weight:800}
+  .btn:hover{filter:brightness(1.1)}
+  /* Left panel */
+  #panel{position:fixed;top:62px;left:12px;width:300px;max-height:calc(100% - 76px);overflow:auto;background:rgba(18,26,36,0.92);border:1px solid rgba(255,255,255,0.1);border-radius:16px;z-index:20;backdrop-filter:blur(12px);box-shadow:0 12px 40px rgba(0,0,0,0.5)}
+  #panel header{padding:14px 14px 8px;border-bottom:1px solid rgba(255,255,255,0.08);position:sticky;top:0;background:rgba(18,26,36,0.96);border-radius:16px 16px 0 0}
+  #panel header h2{margin:0;font:800 13px/1 Inter;color:#fff;letter-spacing:0.06em}
+  #panel header p{margin:6px 0 0;font:500 11px/1.4 Inter;color:#8ea6c2}
+  .section{padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.06)}
+  .section h3{margin:0 0 8px;font:700 11px/1 Inter;color:#7ec0ff;letter-spacing:0.08em;text-transform:uppercase}
+  .tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .tool{padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.04);color:#cfe2ff;cursor:pointer;text-align:left}
+  .tool.active{background:#4ea3ff;color:#0a1220;border-color:#7ec0ff;box-shadow:0 4px 16px rgba(78,163,255,0.4)}
+  .tool b{display:block;font:800 12px/1 Inter;margin-bottom:3px}
+  .tool span{font:500 10px/1.2 Inter;opacity:0.8}
+  .row{display:flex;gap:8px;align-items:center;margin:8px 0}
+  .row label{flex:1;font:600 11px/1 Inter;color:#a9bfd8}
+  .row input[type=range]{flex:1}
+  .row select,.row input[type=color]{background:#0f1824;color:#e6f0ff;border:1px solid rgba(255,255,255,0.14);border-radius:8px;padding:6px 8px;font:600 11px Inter}
+  .biome-palette{display:flex;gap:6px;flex-wrap:wrap}
+  .biome-dot{width:34px;height:34px;border-radius:999px;border:3px solid transparent;cursor:pointer;position:relative}
+  .biome-dot.active{border-color:#fff;box-shadow:0 0 0 2px #4ea3ff}
+  .biome-dot i{position:absolute;inset:2px;border-radius:999px}
+  .prop-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .prop-btn{padding:8px 4px;border-radius:10px;border:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.04);color:#cfe2ff;font:700 10px Inter;cursor:pointer}
+  .prop-btn.active{background:#fff;color:#0e141c}
+  .stat{font:600 10px/1.4 mono;color:#7fa0c0;background:rgba(255,255,255,0.04);padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06)}
+  .hint{font:500 10px/1.5 Inter;color:#8ea6c2;background:rgba(78,163,255,0.08);border:1px solid rgba(78,163,255,0.15);padding:8px;border-radius:8px}
+  /* Brush cursor */
+  #brushCursor{position:fixed;width:40px;height:40px;border:2px solid #4ea3ff;border-radius:999px;pointer-events:none;transform:translate(-50%,-50%);z-index:15;display:none;box-shadow:0 0 12px rgba(78,163,255,0.5)}
+  #badge{position:fixed;top:66px;right:14px;background:rgba(14,20,28,0.88);border:1px solid rgba(255,255,255,0.1);color:#cfe6ff;padding:8px 10px;border-radius:10px;font:600 11px/1 Inter;z-index:10}
+  #legend{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:rgba(14,20,28,0.9);border:1px solid rgba(255,255,255,0.1);color:#9ab0c8;padding:8px 12px;border-radius:999px;font:500 11px/1 Inter;z-index:10;display:flex;gap:10px;align-items:center}
+  #legend kbd{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);border-bottom-width:2px;padding:2px 6px;border-radius:6px;color:#e6f0ff;font:700 10px mono}
+</style>
+<script async src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.172.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.172.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="topbar">
+  <div style="display:flex;flex-direction:column">
+    <h1>⛰️ VERDANT REALMS — MAP BUILDER</h1>
+    <div class="sub">4×4 chunks · heightmap · splat biomes · instanced props · chunk culling & LOD</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="top-actions">
+    <button id="toggleEditor" class="pill active">🛠️ EDITOR ON</button>
+    <button id="btnSave" class="btn primary">💾 Save JSON</button>
+    <button id="btnLoad" class="btn">📂 Load JSON</button>
+    <button id="btnExportBin" class="btn">📦 Export BIN</button>
+    <button id="btnReset" class="btn">↺ Reset</button>
+    <button id="btnFly" class="btn">🎮 Walk Mode</button>
+  </div>
+</div>
+
+<div id="panel">
+  <header>
+    <h2>TERRAIN EDITOR</h2>
+    <p>Toggleable brush system — raise, smooth, paint biomes, place low-poly props. All data serializable.</p>
+  </header>
+
+  <div class="section">
+    <h3>Brush Tools</h3>
+    <div class="tools">
+      <button class="tool active" data-tool="raise"><b>▲ Raise</b><span>LMB: +height</span></button>
+      <button class="tool" data-tool="lower"><b>▼ Lower</b><span>LMB: -height</span></button>
+      <button class="tool" data-tool="smooth"><b>〰 Smooth</b><span>Average slopes</span></button>
+      <button class="tool" data-tool="flatten"><b>⬔ Flatten</b><span>To cursor H</span></button>
+      <button class="tool" data-tool="paint"><b>🎨 Paint</b><span>Biome splat</span></button>
+      <button class="tool" data-tool="place"><b>🌲 Place</b><span>Instanced prop</span></button>
+      <button class="tool" data-tool="erase"><b>🧹 Erase</b><span>Remove prop</span></button>
+      <button class="tool" data-tool="steep"><b>⛰ Cliff</b><span>Steep border</span></button>
+    </div>
+    <div class="row"><label>Brush Radius</label><input id="brushRadius" type="range" min="4" max="36" value="14"/><span id="radiusVal" class="stat">14</span></div>
+    <div class="row"><label>Strength</label><input id="brushStrength" type="range" min="0.1" max="2.5" step="0.1" value="1.0"/><span id="strengthVal" class="stat">1.0</span></div>
+    <div class="row"><label>Show Collision</label><input id="toggleCollision" type="checkbox"/><span class="stat">red = blocked ≥0.95 slope</span></div>
+  </div>
+
+  <div class="section" id="paintSection">
+    <h3>Biome Splat Palette</h3>
+    <div class="biome-palette">
+      <button class="biome-dot active" data-biome="0" title="Lush Plains"><i style="background:#3bb95a"></i></button>
+      <button class="biome-dot" data-biome="1" title="Dense Forest"><i style="background:#1f5c2e"></i></button>
+      <button class="biome-dot" data-biome="2" title="Arid Desert"><i style="background:#c9ad7c"></i></button>
+      <button class="biome-dot" data-biome="3" title="Faction Outpost"><i style="background:#8aa0b8"></i></button>
+    </div>
+    <div class="row"><label>Paint Opacity</label><input id="paintOpacity" type="range" min="0.05" max="1" step="0.05" value="0.35"/><span id="paintVal" class="stat">0.35</span></div>
+    <div class="hint">Paint blends vertex colors seamlessly. Use Raise to sculpt valleys → Plains auto-fills low, Desert on mid, Snow on peaks.</div>
+  </div>
+
+  <div class="section">
+    <h3>Modular Props (Instanced)</h3>
+    <div class="prop-grid">
+      <button class="prop-btn active" data-prop="pine">🌲 Pine</button>
+      <button class="prop-btn" data-prop="rock">🪨 Rock</button>
+      <button class="prop-btn" data-prop="ruin">🏛️ Ruin</button>
+      <button class="prop-btn" data-prop="bridge">🌉 Bridge</button>
+      <button class="prop-btn" data-prop="tree">🌳 Tree</button>
+      <button class="prop-btn" data-prop="boulder">🗿 Boulder</button>
+      <button class="prop-btn" data-prop="house">🏠 Outpost</button>
+      <button class="prop-btn" data-prop="torch">🔥 Torch</button>
+    </div>
+    <div class="row"><label>Prop Scale</label><input id="propScale" type="range" min="0.6" max="2.0" step="0.1" value="1.0"/><span id="propScaleVal" class="stat">1.0</span></div>
+    <div class="hint">InstancedMesh: 1 draw call per prop type. Drag to place, Erase to remove nearest within 4m.</div>
+  </div>
+
+  <div class="section">
+    <h3>Performance & LOD</h3>
+    <div class="row"><label>Chunk Culling</label><input id="toggleCulling" type="checkbox" checked/><span class="stat">420u fog</span></div>
+    <div class="row"><label>LOD Scaling</label><input id="toggleLOD" type="checkbox" checked/><span class="stat">64→32→16 segs</span></div>
+    <div id="perfStats" class="stat">Chunks: 16 · DrawCalls: -- · Tris: --</div>
+  </div>
+
+  <div class="section">
+    <h3>Serialization</h3>
+    <div class="hint">Save = compact JSON {heightmap, splat, props}. Binary packs Float32 → base64 for fast load. Auto-saves to localStorage every 12s.</div>
+    <div class="row"><label>File Name</label><input id="fileName" value="verdant-map" style="flex:1"/></div>
+  </div>
+</div>
+
+<div id="brushCursor"></div>
+<div id="badge">EDITOR · Hover terrain + drag · <b>Shift</b> smooth · <b>Alt</b> erase</div>
+<div id="legend">
+  <span><kbd>Right-drag</kbd> Orbit</span> • <span><kbd>Wheel</kbd> Zoom</span> • <span><kbd>WASD</kbd> Walk</span> • <span><kbd>T</kbd> Toggle Editor</span> • <span><kbd>F</kbd> Toggle Collision</span>
+</div>
+
+<input type="file" id="fileInput" accept=".json,.bin" hidden/>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ============== CONFIG ==============
+const WORLD = {
+  chunkSize: 128,
+  chunkSegs: 64, // high LOD
+  chunksX: 4,
+  chunksZ: 4,
+  get worldSizeX(){ return this.chunkSize * this.chunksX },
+  get worldSizeZ(){ return this.chunkSize * this.chunksZ },
+  borderWidth: 28,
+  borderHeight: 18,
+  maxSlope: 0.95,
+};
+const BIOMES = [
+  { name:'Lush Plains', color:new THREE.Color('#3bb95a') },
+  { name:'Dense Forest', color:new THREE.Color('#1e4d2b') },
+  { name:'Arid Desert', color:new THREE.Color('#c9ad7c') },
+  { name:'Faction Outpost', color:new THREE.Color('#8aa0b8') },
+];
+
+// ============== THREE SETUP ==============
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#8ecae6');
+scene.fog = new THREE.Fog('#a2d5eb', 180, 520);
+
+const camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.12, 1200);
+camera.position.set(90, 95, 140);
+
+const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.target.set(0, 6, 0);
+controls.minDistance = 6;
+controls.maxDistance = 480;
+controls.maxPolarAngle = Math.PI/2.05;
+
+const hemi = new THREE.HemisphereLight(0xffffff, 0x4a6b8a, 0.92);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff6dc, 1.45);
+sun.position.set(80, 110, 60);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-200; sun.shadow.camera.right=200; sun.shadow.camera.top=200; sun.shadow.camera.bottom=-200;
+sun.shadow.camera.near=5; sun.shadow.camera.far=400;
+sun.shadow.bias=-0.0006;
+scene.add(sun); scene.add(sun.target);
+sun.target.position.set(0,0,0);
+const fill = new THREE.DirectionalLight(0xbfe4ff, 0.34);
+fill.position.set(-60,40,-80); scene.add(fill);
+
+// ground skirt under world (hide horizon gap)
+const skirt = new THREE.Mesh(
+  new THREE.PlaneGeometry(WORLD.worldSizeX+400, WORLD.worldSizeZ+400),
+  new THREE.MeshStandardMaterial({ color:'#4a6650', roughness:1 })
+);
+skirt.rotation.x=-Math.PI/2; skirt.position.y=-2; scene.add(skirt);
+
+// ============== HEIGHTMAP CHUNK SYSTEM ==============
+class HeightmapChunk{
+  constructor(cx, cz){
+    this.cx=cx; this.cz=cz;
+    this.id=`${cx},${cz}`;
+    this.originX = (cx - WORLD.chunksX/2 + 0.5)*WORLD.chunkSize;
+    this.originZ = (cz - WORLD.chunksZ/2 + 0.5)*WORLD.chunkSize;
+    this.centerX = this.originX + WORLD.chunkSize/2;
+    this.centerZ = this.originZ + WORLD.chunkSize/2;
+    this.segs = WORLD.chunkSegs;
+    this.vertsX = this.segs+1;
+    this.vertsZ = this.segs+1;
+    const n = this.vertsX*this.vertsZ;
+    this.heights = new Float32Array(n);
+    this.splat = new Float32Array(n*4); // 4 biome weights per vert
+    this.props = []; // {type,x,z,rot,scale}
+    this.dirty = true;
+    this.lod = 0; // 0=high 1=med 2=low
+    this.mesh = null;
+    this.collisionOverlay = null;
+  }
+  idx(ix,iz){ return iz*this.vertsX + ix; }
+  worldToLocal(wx,wz){ return { lx: wx - this.originX, lz: wz - this.originZ }; }
+  localToHeightUV(lx,lz){
+    const u = THREE.MathUtils.clamp(lx / WORLD.chunkSize, 0, 1);
+    const v = THREE.MathUtils.clamp(lz / WORLD.chunkSize, 0, 1);
+    return { u, v, ix: Math.round(u*this.segs), iz: Math.round(v*this.segs) };
+  }
+  getHeightAtLocal(lx,lz){
+    const u = lx / WORLD.chunkSize * this.segs;
+    const v = lz / WORLD.chunkSize * this.segs;
+    const ix = Math.floor(u), iz = Math.floor(v);
+    const fx = u-ix, fz = v-iz;
+    const ix0 = THREE.MathUtils.clamp(ix,0,this.segs), ix1 = THREE.MathUtils.clamp(ix+1,0,this.segs);
+    const iz0 = THREE.MathUtils.clamp(iz,0,this.segs), iz1 = THREE.MathUtils.clamp(iz+1,0,this.segs);
+    const h00 = this.heights[this.idx(ix0,iz0)], h10=this.heights[this.idx(ix1,iz0)], h01=this.heights[this.idx(ix0,iz1)], h11=this.heights[this.idx(ix1,iz1)];
+    const hx0 = THREE.MathUtils.lerp(h00,h10,fx), hx1=THREE.MathUtils.lerp(h01,h11,fx);
+    return THREE.MathUtils.lerp(hx0,hx1,fz);
+  }
+  getHeightWorld(wx,wz){
+    const {lx,lz} = this.worldToLocal(wx,wz);
+    if(lx<0||lx>WORLD.chunkSize||lz<0||lz>WORLD.chunkSize) return null;
+    return this.getHeightAtLocal(lx,lz);
+  }
+  serialize(){
+    return {
+      id:this.id, cx:this.cx, cz:this.cz,
+      heights: Array.from(this.heights),
+      splat: Array.from(this.splat),
+      props: this.props.map(p=>({...p}))
+    };
+  }
+  deserialize(d){
+    if(d.heights) this.heights.set(d.heights);
+    if(d.splat) this.splat.set(d.splat);
+    if(d.props) this.props = d.props.map(p=>({...p}));
+    this.dirty=true;
+  }
+  toBinary(){
+    // pack heights float32 + splat float32 + props json
+    return { heights: this.heights, splat:this.splat, props:this.props };
+  }
+}
+
+// Create chunk grid
+const chunks = [];
+const chunkMap = new Map();
+for(let cz=0; cz<WORLD.chunksZ; cz++){
+  for(let cx=0; cx<WORLD.chunksX; cx++){
+    const ch = new HeightmapChunk(cx,cz);
+    chunks.push(ch); chunkMap.set(ch.id,ch);
+  }
+}
+function chunkAtWorld(wx,wz){
+  const cx = Math.floor((wx + WORLD.worldSizeX/2)/WORLD.chunkSize);
+  const cz = Math.floor((wz + WORLD.worldSizeZ/2)/WORLD.chunkSize);
+  if(cx<0||cx>=WORLD.chunksX||cz<0||cz>=WORLD.chunksZ) return null;
+  return chunkMap.get(`${cx},${cz}`);
+}
+
+// ============== INITIAL SCULPT (procedural) ==============
+function hash2(x,z){
+  let h = Math.imul(x*374761393,1) ^ Math.imul(z*668265263,1);
+  h = Math.imul(h ^ (h>>>13),1274126177);
+  return ((h>>>0)/4294967295)*2-1;
+}
+function fade(t){ return t*t*(3-2*t); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function vnoise(x,z){
+  const xi=Math.floor(x), zi=Math.floor(z);
+  const xf=x-xi, zf=z-zi;
+  const u=fade(xf), v=fade(zf);
+  const n00=hash2(xi,zi), n10=hash2(xi+1,zi), n01=hash2(xi,zi+1), n11=hash2(xi+1,zi+1);
+  return lerp(lerp(n00,n10,u), lerp(n01,n11,u), v);
+}
+function fbm(x,z,o=4,l=2.0,p=0.5,s=1){
+  let amp=1,freq=s,sum=0,norm=0;
+  for(let i=0;i<o;i++){ sum+=vnoise(x*freq, z*freq)*amp; norm+=amp; amp*=p; freq*=l; }
+  return sum/norm;
+}
+function sculptInitial(){
+  for(const ch of chunks){
+    for(let iz=0; iz<ch.vertsZ; iz++){
+      for(let ix=0; ix<ch.vertsX; ix++){
+        const wx = ch.originX + (ix/ch.segs)*WORLD.chunkSize;
+        const wz = ch.originZ + (iz/ch.segs)*WORLD.chunkSize;
+        let h = fbm(wx*0.008, wz*0.008, 4, 2.1, 0.52, 1)*12;
+        h += (1-Math.abs(fbm(wx*0.005,wz*0.005,2,2,0.5,1)))*4;
+        // terrace
+        if(h>3){
+          const terr = Math.floor((h-3)/3.6)*3.6+3;
+          const f=(h-terr)/3.6; const b=f*f*(3-2*f);
+          h = lerp(terr, h, b*0.5+0.45);
+        }
+        // valley path
+        const pathZ = Math.sin(wx*0.012)*28 + Math.sin(wx*0.025+0.8)*8;
+        const dPath = Math.abs(wz - pathZ);
+        if(dPath<6){
+          const ph=0.8+fbm(wx*0.03,wz*0.03,2,2,0.5,1)*0.4;
+          const bl=1-Math.min(1, Math.max(0,(dPath-1.5)/4.5)); const s=bl*bl*(3-2*bl);
+          h=lerp(h, ph, s*0.9);
+        }
+        // steep border mountains
+        const halfX=WORLD.worldSizeX/2, halfZ=WORLD.worldSizeZ/2;
+        const dx=Math.max(0, Math.abs(wx)-(halfX-WORLD.borderWidth));
+        const dz=Math.max(0, Math.abs(wz)-(halfZ-WORLD.borderWidth));
+        const edge=Math.max(dx,dz);
+        if(edge>0){
+          const t=Math.min(1, edge/WORLD.borderWidth);
+          const steep=Math.pow(t*t*(3-2*t),1.85);
+          const jag=fbm(wx*0.02,wz*0.02,2,2,0.5,1)*2;
+          h+= steep*WORLD.borderHeight + t*3 + jag*t;
+        }
+        ch.heights[ch.idx(ix,iz)] = h;
+        // initial splat: low=plains, mid=forest, high=desert, peak=outpost
+        let w0=0,w1=0,w2=0,w3=0;
+        if(h<1){ w0=1; }
+        else if(h<5){ w0=1-(h-1)/4; w1=(h-1)/4; }
+        else if(h<9){ w1=1-(h-5)/4; w2=(h-5)/4; }
+        else if(h<13){ w2=1-(h-9)/4; w3=(h-9)/4; }
+        else { w3=1; }
+        // add subtle noise variation
+        const n = fbm(wx*0.05,wz*0.05,2,2,0.5,1)*0.15;
+        w0+=n; w1-=n*0.5;
+        const sum=w0+w1+w2+w3;
+        const off=ch.idx(ix,iz)*4;
+        ch.splat[off]=Math.max(0,w0/sum); ch.splat[off+1]=Math.max(0,w1/sum); ch.splat[off+2]=Math.max(0,w2/sum); ch.splat[off+3]=Math.max(0,w3/sum);
+      }
+    }
+  }
+}
+sculptInitial();
+
+// ============== TERRAIN MESH BUILDER ==============
+const terrainGroup = new THREE.Group();
+terrainGroup.name='terrainChunks';
+scene.add(terrainGroup);
+
+function buildChunkMesh(ch, forcedLOD=null){
+  if(ch.mesh){ terrainGroup.remove(ch.mesh); ch.mesh.geometry.dispose(); ch.mesh.material.dispose(); }
+  const lod = forcedLOD!==null ? forcedLOD : ch.lod;
+  const segs = lod===0? ch.segs : lod===1? Math.floor(ch.segs/2) : Math.floor(ch.segs/4);
+  const step = ch.segs / segs;
+  const vertsX = segs+1, vertsZ = segs+1;
+  const pos = []; const col = []; const idxs=[];
+  // sample heights at LOD resolution (nearest)
+  const heightAt = (ix,iz)=>{
+    const srcIx = Math.round(ix*step), srcIz=Math.round(iz*step);
+    return ch.heights[ch.idx(srcIx, srcIz)];
+  };
+  const splatAt = (ix,iz)=>{
+    const srcIx=Math.round(ix*step), srcIz=Math.round(iz*step);
+    const off=ch.idx(srcIx,srcIz)*4;
+    return [ch.splat[off],ch.splat[off+1],ch.splat[off+2],ch.splat[off+3]];
+  };
+  for(let iz=0; iz<vertsZ; iz++){
+    for(let ix=0; ix<vertsX; ix++){
+      const lx = (ix/segs)*WORLD.chunkSize;
+      const lz = (iz/segs)*WORLD.chunkSize;
+      const h = heightAt(ix,iz);
+      pos.push(lx, h, lz);
+      const w=splatAt(ix,iz);
+      const c = new THREE.Color(0,0,0);
+      for(let b=0;b<4;b++) c.add(BIOMES[b].color.clone().multiplyScalar(w[b]));
+      col.push(c.r,c.g,c.b);
+    }
+  }
+  for(let iz=0; iz<segs; iz++){
+    for(let ix=0; ix<segs; ix++){
+      const a = iz*vertsX+ix, b=a+1, c=a+vertsX, d=c+1;
+      idxs.push(a,c,b, b,c,d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
+  geo.setIndex(idxs);
+  // toNonIndexed for flat faceted look
+  const nonIndexed = geo.toNonIndexed();
+  nonIndexed.computeVertexNormals();
+  // slope tint: steep -> darker cliff
+  const pA=nonIndexed.attributes.position, nA=nonIndexed.attributes.normal, cA=nonIndexed.attributes.color;
+  const cliffC=new THREE.Color('#3a444f');
+  for(let i=0;i<pA.count;i++){
+    const ny=nA.getY(i); const slope=1-Math.max(0,ny);
+    if(slope>0.52){
+      const t=Math.min(1,(slope-0.52)/0.35)*0.55;
+      const r=cA.getX(i), g=cA.getY(i), b=cA.getZ(i);
+      const colNow=new THREE.Color(r,g,b).lerp(cliffC,t);
+      cA.setXYZ(i,colNow.r,colNow.g,colNow.b);
+    }
+  }
+  cA.needsUpdate=true;
+  geo.dispose();
+
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors:true,
+    roughness:0.92,
+    metalness:0.02,
+    flatShading:false
+  });
+  const mesh = new THREE.Mesh(nonIndexed, mat);
+  mesh.position.set(ch.originX, 0, ch.originZ);
+  mesh.receiveShadow=true;
+  mesh.castShadow=false;
+  mesh.userData.chunkId=ch.id;
+  // add wire ground edge to hide seams? no, heights match at borders (shared world sampled)
+  ch.mesh = mesh;
+  terrainGroup.add(mesh);
+
+  // collision overlay (optional)
+  if(ch.collisionOverlay){ terrainGroup.remove(ch.collisionOverlay); ch.collisionOverlay.geometry.dispose(); }
+  if(showCollision){
+    const collPos=[], collIdx=[];
+    // create overlay plane at +0.04 above terrain, red where slope>maxSlope
+    for(let iz=0; iz<vertsZ; iz++){
+      for(let ix=0; ix<vertsX; ix++){
+        const lx=(ix/segs)*WORLD.chunkSize, lz=(iz/segs)*WORLD.chunkSize;
+        const h=heightAt(ix,iz)+0.04;
+        collPos.push(lx,h,lz);
+      }
+    }
+    // we need per-face check: compute slope per quad via heights
+    const collColors=[];
+    for(let i=0;i<collPos.length/3;i++) collColors.push(1,0,0);
+    const collGeo=new THREE.BufferGeometry();
+    collGeo.setAttribute('position', new THREE.Float32BufferAttribute(collPos,3));
+    // Only show blocked quads: build index only for blocked
+    const blockedIdx=[];
+    for(let iz=0; iz<segs; iz++){
+      for(let ix=0; ix<segs; ix++){
+        const a=iz*vertsX+ix, b=a+1, c=a+vertsX, d=c+1;
+        // estimate slope via height diff
+        const ha=collPos[a*3+1], hb=collPos[b*3+1], hc=collPos[c*3+1], hd=collPos[d*3+1];
+        const dx1=Math.abs(hb-ha), dz1=Math.abs(hc-ha);
+        const slopeEst=Math.hypot(dx1,dz1)/ (WORLD.chunkSize/segs);
+        if(slopeEst>WORLD.maxSlope){
+          blockedIdx.push(a,c,b, b,c,d);
+        }
+      }
+    }
+    collGeo.setIndex(blockedIdx);
+    if(blockedIdx.length>0){
+      collGeo.setAttribute('color', new THREE.Float32BufferAttribute(collColors,3));
+      const collMat=new THREE.MeshBasicMaterial({ vertexColors:false, color:0xff3b3b, transparent:true, opacity:0.32, side:THREE.DoubleSide, depthWrite:false });
+      const overlay=new THREE.Mesh(collGeo, collMat);
+      overlay.position.set(ch.originX,0,ch.originZ);
+      overlay.renderOrder=2;
+      ch.collisionOverlay=overlay;
+      terrainGroup.add(overlay);
+    } else {
+      collGeo.dispose();
+    }
+  }
+
+  ch.dirty=false;
+}
+for(const ch of chunks) buildChunkMesh(ch,0);
+
+// ============== INSTANCED PROPS ==============
+const PROP_TYPES = {
+  pine:{ geo:new THREE.ConeGeometry(1.2,2.6,6), mat:new THREE.MeshStandardMaterial({color:'#2e7d37', flatShading:true}), scale:1 },
+  rock:{ geo:new THREE.DodecahedronGeometry(0.9,0), mat:new THREE.MeshStandardMaterial({color:'#8a95a3', flatShading:true}), scale:1 },
+  ruin:{ geo:new THREE.BoxGeometry(1.6,2.2,1.6), mat:new THREE.MeshStandardMaterial({color:'#9a958d', flatShading:true}), scale:1 },
+  bridge:{ geo:new THREE.BoxGeometry(3.8,0.35,1.6), mat:new THREE.MeshStandardMaterial({color:'#8a6b4a'}), scale:1 },
+  tree:{ geo:new THREE.SphereGeometry(1.1,6,6), mat:new THREE.MeshStandardMaterial({color:'#4eab4b'}), scale:1 },
+  boulder:{ geo:new THREE.DodecahedronGeometry(1.4,0), mat:new THREE.MeshStandardMaterial({color:'#5a6670', flatShading:true}), scale:1 },
+  house:{ geo:new THREE.BoxGeometry(2.4,1.8,2.2), mat:new THREE.MeshStandardMaterial({color:'#c9ad7c'}), scale:1 },
+  torch:{ geo:new THREE.CylinderGeometry(0.08,0.1,1.6,6), mat:new THREE.MeshStandardMaterial({color:'#3a2a1a'}), scale:1 },
+};
+const instanced = {};
+const MAX_PER_TYPE=600;
+for(const [k,def] of Object.entries(PROP_TYPES)){
+  const mesh=new THREE.InstancedMesh(def.geo, def.mat, MAX_PER_TYPE);
+  mesh.count=0; mesh.castShadow=true; mesh.receiveShadow=true;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled=false;
+  instanced[k]=mesh;
+  scene.add(mesh);
+}
+function rebuildInstanced(){
+  const byType={};
+  for(const ch of chunks){
+    for(const p of ch.props){
+      if(!byType[p.type]) byType[p.type]=[];
+      byType[p.type].push({ ...p, chunk:ch });
+    }
+  }
+  const dummy=new THREE.Object3D();
+  for(const [type,mesh] of Object.entries(instanced)){
+    const list=byType[type]||[];
+    mesh.count=list.length;
+    for(let i=0;i<list.length;i++){
+      const p=list[i];
+      const ch=p.chunk;
+      const h = ch.getHeightAtLocal(p.x - ch.originX, p.z - ch.originZ) ?? ch.getHeightWorld(p.x,p.z) ?? 0;
+      // find world height via containing chunk
+      const chAt = chunkAtWorld(p.x,p.z);
+      const hh = chAt ? chAt.getHeightWorld(p.x,p.z) : h;
+      dummy.position.set(p.x, (hh||0)+0.02, p.z);
+      dummy.rotation.y=p.rot;
+      dummy.scale.setScalar(p.scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate=true;
+  }
+}
+// seed initial props near interesting areas
+for(const ch of chunks){
+  const rng = mulberry32(hashStr(ch.id));
+  for(let i=0;i<6;i++){
+    if(rng()<0.6){
+      const lx=rng()*WORLD.chunkSize, lz=rng()*WORLD.chunkSize;
+      const wx=ch.originX+lx, wz=ch.originZ+lz;
+      const h=ch.heights[ch.idx(Math.round(lx/WORLD.chunkSize*ch.segs), Math.round(lz/WORLD.chunkSize*ch.segs))];
+      if(h>-0.5 && h<10 && Math.abs(wz - (Math.sin(wx*0.012)*28))>6){
+        const types=['pine','rock','tree']; const t=types[Math.floor(rng()*types.length)];
+        ch.props.push({ type:t, x:wx, z:wz, rot:rng()*Math.PI*2, scale:0.8+rng()*0.5 });
+      }
+    }
+  }
+}
+rebuildInstanced();
+
+// ============== RAYCAST & BRUSH ==============
+const raycaster=new THREE.Raycaster();
+const mouse=new THREE.Vector2();
+let isPointerDown=false;
+let currentTool='raise';
+let currentBiome=0;
+let currentProp='pine';
+let brushRadius=14, brushStrength=1.0;
+let paintOpacity=0.35;
+let propScale=1.0;
+let editorEnabled=true;
+let showCollision=false;
+let cullingEnabled=true;
+let lodEnabled=true;
+let walkMode=false;
+
+const brushPreview = new THREE.Mesh(
+  new THREE.RingGeometry(1,1.02,32),
+  new THREE.MeshBasicMaterial({ color:0x4ea3ff, transparent:true, opacity:0.9, side:THREE.DoubleSide, depthWrite:false })
+);
+brushPreview.rotation.x=-Math.PI/2;
+brushPreview.visible=false;
+brushPreview.renderOrder=10;
+scene.add(brushPreview);
+
+function getTerrainHit(event){
+  const rect=renderer.domElement.getBoundingClientRect();
+  mouse.x=((event.clientX-rect.left)/rect.width)*2-1;
+  mouse.y=-((event.clientY-rect.top)/rect.height)*2+1;
+  raycaster.setFromCamera(mouse,camera);
+  const meshes=chunks.map(c=>c.mesh).filter(Boolean);
+  const hits=raycaster.intersectObjects(meshes,false);
+  if(hits.length>0) return hits[0];
+  return null;
+}
+function applyBrush(hit){
+  if(!hit || !editorEnabled) return;
+  const wx=hit.point.x, wz=hit.point.z;
+  const affected = new Set();
+  // determine target chunk + neighbors within radius
+  const r=brushRadius;
+  const minX=wx-r, maxX=wx+r, minZ=wz-r, maxZ=wz+r;
+  const cxs = new Set(), czs=new Set();
+  for(let x=minX;x<=maxX;x+=WORLD.chunkSize) cxs.add(Math.floor((x+WORLD.worldSizeX/2)/WORLD.chunkSize));
+  for(let z=minZ;z<=maxZ;z+=WORLD.chunkSize) czs.add(Math.floor((z+WORLD.worldSizeZ/2)/WORLD.chunkSize));
+  for(const cx of cxs) for(const cz of czs){
+    const ch=chunkMap.get(`${cx},${cz}`);
+    if(ch) affected.add(ch);
+  }
+  // if none, use containing chunk
+  if(affected.size===0){
+    const ch=chunkAtWorld(wx,wz);
+    if(ch) affected.add(ch);
+  }
+
+  for(const ch of affected){
+    let changed=false;
+    for(let iz=0; iz<ch.vertsZ; iz++){
+      for(let ix=0; ix<ch.vertsX; ix++){
+        const vx = ch.originX + (ix/ch.segs)*WORLD.chunkSize;
+        const vz = ch.originZ + (iz/ch.segs)*WORLD.chunkSize;
+        const dist=Math.hypot(vx-wx, vz-wz);
+        if(dist>brushRadius) continue;
+        const falloff = 1 - (dist/brushRadius);
+        const smoothFall = falloff*falloff*(3-2*falloff);
+        const idx=ch.idx(ix,iz);
+        const h=ch.heights[idx];
+        if(currentTool==='raise'){
+          ch.heights[idx] = h + brushStrength*0.18*smoothFall;
+          changed=true;
+        } else if(currentTool==='lower'){
+          ch.heights[idx] = h - brushStrength*0.18*smoothFall;
+          changed=true;
+        } else if(currentTool==='smooth'){
+          // average with 4 neighbors
+          const nbs=[];
+          if(ix>0) nbs.push(ch.heights[ch.idx(ix-1,iz)]);
+          if(ix<ch.segs) nbs.push(ch.heights[ch.idx(ix+1,iz)]);
+          if(iz>0) nbs.push(ch.heights[ch.idx(ix,iz-1)]);
+          if(iz<ch.segs) nbs.push(ch.heights[ch.idx(ix,iz+1)]);
+          const avg=nbs.reduce((a,b)=>a+b,0)/nbs.length;
+          ch.heights[idx]=THREE.MathUtils.lerp(h,avg, brushStrength*0.15*smoothFall);
+          changed=true;
+        } else if(currentTool==='flatten'){
+          const targetH = hit.point.y;
+          ch.heights[idx]=THREE.MathUtils.lerp(h, targetH, brushStrength*0.25*smoothFall);
+          changed=true;
+        } else if(currentTool==='paint'){
+          const off=idx*4;
+          let w=[ch.splat[off],ch.splat[off+1],ch.splat[off+2],ch.splat[off+3]];
+          const add = paintOpacity*smoothFall*brushStrength*0.12;
+          w[currentBiome]+=add;
+          const sum=w.reduce((a,b)=>a+b,0);
+          for(let b=0;b<4;b++) w[b]/=sum;
+          ch.splat[off]=w[0]; ch.splat[off+1]=w[1]; ch.splat[off+2]=w[2]; ch.splat[off+3]=w[3];
+          changed=true;
+        } else if(currentTool==='steep'){
+          // raise border cliff quickly
+          ch.heights[idx]=h + brushStrength*0.45*smoothFall;
+          changed=true;
+        }
+      }
+    }
+    if(changed) ch.dirty=true;
+  }
+
+  // prop tools are click-only, handled separately
+
+  // rebuild dirty chunks immediately
+  for(const ch of affected) if(ch.dirty) buildChunkMesh(ch);
+  if(affected.size>0) rebuildInstanced();
+}
+function handlePropPlace(hit){
+  if(!hit) return;
+  const wx=hit.point.x, wz=hit.point.z;
+  const ch=chunkAtWorld(wx,wz);
+  if(!ch) return;
+  if(currentTool==='place'){
+    ch.props.push({ type: currentProp, x: wx, z: wz, rot: Math.random()*Math.PI*2, scale: propScale });
+    ch.dirty=true;
+    rebuildInstanced();
+  } else if(currentTool==='erase'){
+    let best=null, bestDist=Infinity;
+    let bestChunk=null, bestIdx=-1;
+    for(const c of chunks){
+      for(let i=0;i<c.props.length;i++){
+        const p=c.props[i];
+        const d=Math.hypot(p.x-wx, p.z-wz);
+        if(d<bestDist){ bestDist=d; best=p; bestChunk=c; bestIdx=i; }
+      }
+    }
+    if(best && bestDist<4){
+      bestChunk.props.splice(bestIdx,1);
+      rebuildInstanced();
+    }
+  }
+}
+
+// ============== INPUT EVENTS ==============
+let lastHit=null;
+renderer.domElement.addEventListener('pointerdown', (e)=>{
+  if(!editorEnabled) return;
+  if(e.button!==0) return;
+  isPointerDown=true;
+  const hit=getTerrainHit(e);
+  lastHit=hit;
+  if(!hit) return;
+  if(currentTool==='place' || currentTool==='erase'){
+    handlePropPlace(hit);
+  } else {
+    applyBrush(hit);
+  }
+  controls.enabled=false;
+});
+renderer.domElement.addEventListener('pointermove', (e)=>{
+  const hit=getTerrainHit(e);
+  lastHit=hit;
+  // brush cursor
+  const cursorEl=document.getElementById('brushCursor');
+  if(editorEnabled && hit){
+    cursorEl.style.display='block';
+    cursorEl.style.left=e.clientX+'px';
+    cursorEl.style.top=e.clientY+'px';
+    cursorEl.style.width=(brushRadius*4)+'px';
+    cursorEl.style.height=(brushRadius*4)+'px';
+    brushPreview.visible=true;
+    brushPreview.position.set(hit.point.x, hit.point.y+0.05, hit.point.z);
+    brushPreview.scale.setScalar(brushRadius);
+  } else {
+    cursorEl.style.display='none';
+    brushPreview.visible=false;
+  }
+  if(isPointerDown && hit){
+    if(currentTool==='place' || currentTool==='erase'){
+      // throttle place to avoid spam: only on move 0.8 units
+      // handled by continuous brush: place on drag too
+      // limit to one per 0.15s
+    } else {
+      applyBrush(hit);
+    }
+  }
+});
+renderer.domElement.addEventListener('pointerup', (e)=>{
+  isPointerDown=false;
+  controls.enabled=true;
+});
+renderer.domElement.addEventListener('pointerleave', ()=>{
+  document.getElementById('brushCursor').style.display='none';
+  brushPreview.visible=false;
+});
+
+// Keyboard shortcuts
+window.addEventListener('keydown', (e)=>{
+  if(e.key.toLowerCase()==='t'){ editorEnabled=!editorEnabled; updateEditorToggle(); }
+  if(e.key.toLowerCase()==='f'){ showCollision=!showCollision; document.getElementById('toggleCollision').checked=showCollision; chunks.forEach(c=>c.dirty=true); chunks.forEach(c=>buildChunkMesh(c)); }
+  if(e.shiftKey && currentTool!=='smooth'){ prevTool=currentTool; currentTool='smooth'; setActiveTool('smooth'); }
+  if(e.altKey && currentTool!=='erase'){ prevTool=currentTool; currentTool='erase'; setActiveTool('erase'); }
+});
+window.addEventListener('keyup', (e)=>{
+  if(!e.shiftKey && !e.altKey && prevTool){ currentTool=prevTool; setActiveTool(prevTool); prevTool=null; }
+});
+let prevTool=null;
+
+// ============== UI WIRING ==============
+function setActiveTool(tool){
+  currentTool=tool;
+  document.querySelectorAll('.tool').forEach(el=> el.classList.toggle('active', el.dataset.tool===tool));
+  document.getElementById('badge').textContent = `EDITOR · ${tool.toUpperCase()} · ${editorEnabled?'Hover + drag':''}`;
+}
+document.querySelectorAll('.tool').forEach(el=>{
+  el.addEventListener('click',()=> setActiveTool(el.dataset.tool));
+});
+document.querySelectorAll('.biome-dot').forEach(el=>{
+  el.addEventListener('click',()=>{
+    currentBiome=parseInt(el.dataset.biome);
+    document.querySelectorAll('.biome-dot').forEach(b=>b.classList.toggle('active', b===el));
+    setActiveTool('paint');
+  });
+});
+document.querySelectorAll('.prop-btn').forEach(el=>{
+  el.addEventListener('click',()=>{
+    currentProp=el.dataset.prop;
+    document.querySelectorAll('.prop-btn').forEach(b=>b.classList.toggle('active', b===el));
+    setActiveTool('place');
+  });
+});
+document.getElementById('brushRadius').addEventListener('input', e=>{ brushRadius=parseFloat(e.target.value); document.getElementById('radiusVal').textContent=brushRadius; });
+document.getElementById('brushStrength').addEventListener('input', e=>{ brushStrength=parseFloat(e.target.value); document.getElementById('strengthVal').textContent=brushStrength.toFixed(1); });
+document.getElementById('paintOpacity').addEventListener('input', e=>{ paintOpacity=parseFloat(e.target.value); document.getElementById('paintVal').textContent=paintOpacity; });
+document.getElementById('propScale').addEventListener('input', e=>{ propScale=parseFloat(e.target.value); document.getElementById('propScaleVal').textContent=propScale.toFixed(1); });
+document.getElementById('toggleCollision').addEventListener('change', e=>{
+  showCollision=e.target.checked;
+  chunks.forEach(c=>buildChunkMesh(c));
+});
+document.getElementById('toggleCulling').addEventListener('change', e=> cullingEnabled=e.target.checked);
+document.getElementById('toggleLOD').addEventListener('change', e=> lodEnabled=e.target.checked);
+
+function updateEditorToggle(){
+  const btn=document.getElementById('toggleEditor');
+  btn.textContent = editorEnabled ? '🛠️ EDITOR ON' : '👁️ EDITOR OFF';
+  btn.className = editorEnabled ? 'pill active' : 'pill idle';
+  document.getElementById('panel').style.display = editorEnabled ? 'block' : 'none';
+  document.getElementById('badge').style.display = editorEnabled ? 'block' : 'none';
+  brushPreview.visible = editorEnabled && !!lastHit;
+}
+document.getElementById('toggleEditor').addEventListener('click', ()=>{ editorEnabled=!editorEnabled; updateEditorToggle(); });
+document.addEventListener('keydown', (e)=>{ if(e.key.toLowerCase()==='t' && !e.ctrlKey) { editorEnabled=!editorEnabled; updateEditorToggle(); }});
+
+// ============== WALK MODE (player that respects collision) ==============
+let player = null;
+let walkKeys={};
+window.addEventListener('keydown', e=>{ walkKeys[e.key.toLowerCase()]=true; });
+window.addEventListener('keyup', e=>{ walkKeys[e.key.toLowerCase()]=false; });
+document.getElementById('btnFly').addEventListener('click', ()=>{
+  walkMode=!walkMode;
+  document.getElementById('btnFly').textContent = walkMode ? '🛸 Orbit Mode' : '🎮 Walk Mode';
+  if(walkMode){
+    if(!player){
+      player=new THREE.Group();
+      const body=new THREE.Mesh(new THREE.CapsuleGeometry(0.35,0.9,4,8), new THREE.MeshStandardMaterial({color:'#4ea3ff'}));
+      body.position.y=0.7;
+      player.add(body);
+      const ring=new THREE.Mesh(new THREE.RingGeometry(0.4,0.5,16), new THREE.MeshBasicMaterial({color:'#4ea3ff', transparent:true, opacity:0.6, side:THREE.DoubleSide}));
+      ring.rotation.x=-Math.PI/2; ring.position.y=0.02;
+      player.add(ring);
+      scene.add(player);
+      // place at center
+      player.position.set(0, 0, 0);
+      const ch=chunkAtWorld(0,0);
+      if(ch) player.position.y=ch.getHeightWorld(0,0)||0;
+      controls.target.copy(player.position);
+    }
+    player.visible=true;
+  } else {
+    if(player) player.visible=false;
+  }
+});
+function updateWalk(dt){
+  if(!walkMode || !player) return;
+  const speed=10.5;
+  const forward=new THREE.Vector3();
+  camera.getWorldDirection(forward); forward.y=0; forward.normalize();
+  const right=new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0,1,0)).normalize();
+  // Actually right = forward cross up? Let's compute correctly
+  const up=new THREE.Vector3(0,1,0);
+  const right2=new THREE.Vector3().crossVectors(forward, up).normalize(); // this is -right, but okay
+  // Use WASD
+  let dx=0, dz=0;
+  if(walkKeys['w']) { dx+=forward.x*dt*speed; dz+=forward.z*dt*speed; }
+  if(walkKeys['s']) { dx-=forward.x*dt*speed; dz-=forward.z*dt*speed; }
+  if(walkKeys['a']) { dx-=right2.x*dt*speed; dz-=right2.z*dt*speed; }
+  if(walkKeys['d']) { dx+=right2.x*dt*speed; dz+=right2.z*dt*speed; }
+  if(Math.abs(dx)<0.001 && Math.abs(dz)<0.001) return;
+  let nx=player.position.x+dx, nz=player.position.z+dz;
+  // world bounds
+  if(Math.abs(nx)>WORLD.worldSizeX/2-4) nx=player.position.x;
+  if(Math.abs(nz)>WORLD.worldSizeZ/2-4) nz=player.position.z;
+  // slope collision: slope > maxSlope blocked
+  const ch=chunkAtWorld(nx,nz);
+  if(ch){
+    const h00=ch.getHeightWorld(nx,nz);
+    const h1=ch.getHeightWorld(nx+0.6,nz), h2=ch.getHeightWorld(nx-0.6,nz), h3=ch.getHeightWorld(nx,nz+0.6), h4=ch.getHeightWorld(nx,nz-0.6);
+    const slope = Math.max(Math.abs((h1||0)-(h00||0)), Math.abs((h2||0)-(h00||0)), Math.abs((h3||0)-(h00||0)), Math.abs((h4||0)-(h00||0))) /0.6;
+    if(slope>WORLD.maxSlope){
+      // slide along
+      nx=player.position.x; nz=player.position.z;
+    } else {
+      player.position.x=nx; player.position.z=nz;
+      player.position.y=(h00||0)+0.02;
+      // update camera to follow
+      controls.target.lerp(player.position, 0.12);
+    }
+  }
+  if(walkKeys[' ']){ player.position.y+=6*dt; } // jump/fly
+}
+
+// ============== CULLING & LOD ==============
+function updateCullingAndLOD(){
+  const camPos=camera.position;
+  let visibleChunks=0, totalTris=0;
+  for(const ch of chunks){
+    const dist=Math.hypot(ch.centerX-camPos.x, ch.centerZ-camPos.z);
+    // culling
+    if(cullingEnabled){
+      const cullDist=420; // fog end
+      ch.mesh.visible = dist < cullDist;
+      if(ch.collisionOverlay) ch.collisionOverlay.visible = dist < cullDist && showCollision;
+    } else {
+      ch.mesh.visible=true;
+      if(ch.collisionOverlay) ch.collisionOverlay.visible=showCollision;
+    }
+    if(ch.mesh.visible) visibleChunks++;
+
+    // LOD
+    if(lodEnabled){
+      let desiredLOD=0;
+      if(dist>140) desiredLOD=1;
+      if(dist>260) desiredLOD=2;
+      if(desiredLOD!==ch.lod){
+        ch.lod=desiredLOD;
+        buildChunkMesh(ch, desiredLOD);
+        // need to keep prop instanced correct but they are global
+      }
+    }
+    if(ch.mesh.visible){
+      const tris=ch.mesh.geometry.index ? ch.mesh.geometry.index.count/3 : ch.mesh.geometry.attributes.position.count/3;
+      totalTris+=tris;
+    }
+  }
+  // prop culling via distance (instanced already frustum culled, but we can hide far)
+  document.getElementById('perfStats').textContent=`Chunks: ${visibleChunks}/${chunks.length} · DrawCalls: ${visibleChunks + Object.keys(instanced).length} · Tris: ${(totalTris/1000).toFixed(1)}k`;
+}
+
+// ============== SERIALIZATION ==============
+function serializeWorld(){
+  return {
+    version:1,
+    world:{ chunkSize:WORLD.chunkSize, chunksX:WORLD.chunksX, chunksZ:WORLD.chunksZ, borderWidth:WORLD.borderWidth, borderHeight:WORLD.borderHeight },
+    biomes: BIOMES.map(b=>({ name:b.name, color:'#'+b.color.getHexString() })),
+    chunks: chunks.map(c=>c.serialize())
+  };
+}
+function deserializeWorld(data){
+  if(!data.chunks) return;
+  for(const cd of data.chunks){
+    const ch=chunkMap.get(cd.id);
+    if(ch) ch.deserialize(cd);
+  }
+  for(const ch of chunks) buildChunkMesh(ch);
+  rebuildInstanced();
+  showToast('World loaded');
+}
+function downloadJSON(){
+  const data=serializeWorld();
+  const name=document.getElementById('fileName').value || 'verdant-map';
+  const blob=new Blob([JSON.stringify(data)], {type:'application/json'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download=name+'.json'; a.click();
+  URL.revokeObjectURL(url);
+  localStorage.setItem('terrainEditor_autosave', JSON.stringify(data));
+}
+function exportBinary(){
+  // pack heights as Float32 base64
+  const world=serializeWorld();
+  // convert to binary: create ArrayBuffer with header + heights
+  const heightsLen = chunks.reduce((a,c)=>a+c.heights.length,0);
+  const bytes = heightsLen*4 + 1024; // rough
+  // For simplicity, just export JSON as binary blob with base64 heights
+  const bin = {
+    version:1,
+    chunks: chunks.map(c=>({
+      id:c.id,
+      heightsB64: floatToBase64(c.heights),
+      splatB64: floatToBase64(c.splat),
+      props:c.props
+    }))
+  };
+  const blob=new Blob([JSON.stringify(bin)], {type:'application/octet-stream'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download=(document.getElementById('fileName').value||'verdant-map')+'.bin'; a.click();
+  URL.revokeObjectURL(url);
+}
+function floatToBase64(arr){
+  const buf=new Uint8Array(arr.buffer.slice(arr.byteOffset, arr.byteOffset+arr.byteLength));
+  let binary=''; for(let i=0;i<buf.length;i++) binary+=String.fromCharCode(buf[i]);
+  return btoa(binary);
+}
+function base64ToFloat(b64, out){
+  const bin=atob(b64); const buf=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) buf[i]=bin.charCodeAt(i);
+  const f=new Float32Array(buf.buffer);
+  out.set(f);
+}
+function loadFromFile(file){
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{
+      const data=JSON.parse(e.target.result);
+      if(data.chunks && data.chunks[0] && data.chunks[0].heightsB64){
+        // binary
+        for(const cd of data.chunks){
+          const ch=chunkMap.get(cd.id);
+          if(ch){
+            base64ToFloat(cd.heightsB64, ch.heights);
+            base64ToFloat(cd.splatB64, ch.splat);
+            ch.props=cd.props||[];
+            ch.dirty=true;
+          }
+        }
+        for(const ch of chunks) buildChunkMesh(ch);
+        rebuildInstanced();
+        showToast('Binary world loaded');
+      } else {
+        deserializeWorld(data);
+      }
+    }catch(err){ alert('Load failed: '+err.message); }
+  };
+  reader.readAsText(file);
+}
+document.getElementById('btnSave').addEventListener('click', downloadJSON);
+document.getElementById('btnExportBin').addEventListener('click', exportBinary);
+document.getElementById('btnLoad').addEventListener('click', ()=> document.getElementById('fileInput').click());
+document.getElementById('fileInput').addEventListener('change', e=>{
+  if(e.target.files[0]) loadFromFile(e.target.files[0]);
+  e.target.value='';
+});
+document.getElementById('btnReset').addEventListener('click', ()=>{
+  if(!confirm('Reset terrain to procedural?')) return;
+  sculptInitial();
+  for(const ch of chunks){ ch.props=[]; buildChunkMesh(ch); }
+  rebuildInstanced();
+});
+
+// autosave
+setInterval(()=>{
+  try{ localStorage.setItem('terrainEditor_autosave', JSON.stringify(serializeWorld())); }catch(e){}
+},12000);
+// autoload
+try{
+  const saved=localStorage.getItem('terrainEditor_autosave');
+  if(saved){ deserializeWorld(JSON.parse(saved)); }
+}catch(e){}
+
+// helpers
+function hashStr(s){ let h=0x811c9dc5; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,0x01000193);} return h>>>0; }
+function mulberry32(a){ return function(){ let t=a+=0x6d2b79f5; t=Math.imul(t^(t>>>15),t|1); t^=t+Math.imul(t^(t>>>7),61|t); return ((t^(t>>>14))>>>0)/4294967296; } }
+function showToast(msg){
+  // simple
+  const b=document.getElementById('badge');
+  const prev=b.textContent;
+  b.textContent=msg;
+  setTimeout(()=> b.textContent=prev, 1800);
+}
+
+// ============== ANIMATION LOOP ==============
+let last=performance.now();
+renderer.setAnimationLoop(()=>{
+  const now=performance.now();
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  controls.update();
+  updateWalk(dt);
+  updateCullingAndLOD();
+  renderer.render(scene,camera);
+});
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
