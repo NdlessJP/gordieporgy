@@ -14,7 +14,7 @@
 
 import * as THREE from 'three';
 import { TEAMS, WORLD } from '../shared/constants.js';
-import { createRng, getWorldData, hashString } from '../shared/world.js';
+import { createRng, getGroundHeight, getGroundNormal, getWorldData, hashString } from '../shared/world.js';
 
 function flatMat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
@@ -1365,15 +1365,52 @@ function buildSquareGroup(sq, ctx) {
   const size = WORLD.SQUARE_SIZE;
   const half = WORLD.SQUARE_HALF;
 
-  // 1. Flat square ground plane
+  // 1. Deformed square ground plane — layered simplex elevation (Hordes.io style)
   const groundMat = flatMat(sq.groundColor, { roughness: 0.96 });
   ctx.ownedMaterials.push(groundMat);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(size, size), groundMat);
+  const segs = 40; // 40×40 quads per square → ~3k tris, smooth hills
+  const groundGeo = new THREE.PlaneGeometry(size, size, segs, segs);
+  // Displace Y in world space, then recompute flat-shaded normals per triangle
+  {
+    const pos = groundGeo.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const lx = pos.getX(i), lz = pos.getY(i); // plane is XY before rotation
+      const wx = sq.centerX + lx;
+      const wz = sq.centerZ + lz;
+      pos.setZ(i, getGroundHeight(wx, wz));
+    }
+    // toNonIndexed + computeVertexNormals gives every facet distinct lighting (Hordes flat)
+    const nonIdx = groundGeo.toNonIndexed();
+    nonIdx.computeVertexNormals();
+    // replace
+    groundGeo.dispose();
+    // copy non-indexed back (keep vertex colors slot for future slope tint)
+    groundGeo.setIndex(null);
+    groundGeo.setAttribute('position', nonIdx.getAttribute('position'));
+    groundGeo.setAttribute('normal', nonIdx.getAttribute('normal'));
+    groundGeo.setAttribute('uv', nonIdx.getAttribute('uv'));
+    // slope-based vertex tint: steep → darker slate
+    const cols = [];
+    const pA = groundGeo.attributes.position, nA = groundGeo.attributes.normal;
+    const baseC = new THREE.Color(sq.groundColor);
+    const cliffC = new THREE.Color('#3a444f');
+    for(let i=0;i<pA.count;i++){
+      const ny = nA.getY(i);
+      const slope = 1 - Math.max(0, ny);
+      const t = Math.max(0, Math.min(1, (slope - 0.52)/0.35));
+      const c = baseC.clone().lerp(cliffC, t*0.55);
+      cols.push(c.r, c.g, c.b);
+    }
+    groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    groundMat.vertexColors = true;
+  }
+  const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
+  ground.castShadow = false;
   group.add(ground);
 
-  // 2. Subtle deterministic flat biome patches
+  // 2. Subtle deterministic flat biome patches — now hugging deformed ground
   if (sq.groundPatchColor && sq.patches.length > 0) {
     const patchMat = flatMat(sq.groundPatchColor, { roughness: 0.98 });
     ctx.ownedMaterials.push(patchMat);
@@ -1381,13 +1418,17 @@ function buildSquareGroup(sq, ctx) {
       const m = new THREE.Mesh(new THREE.CircleGeometry(p.r, 7), patchMat);
       m.rotation.x = -Math.PI / 2;
       m.rotation.z = p.rot;
-      m.position.set(p.x, 0.007, p.z);
+      const gy = getGroundHeight(sq.centerX + p.x, sq.centerZ + p.z);
+      m.position.set(p.x, gy + 0.015, p.z);
       m.receiveShadow = true;
+      // tilt to ground slope for Hordes flat-facet look
+      const n = getGroundNormal(sq.centerX + p.x, sq.centerZ + p.z);
+      // keep flat; could tilt via quaternion if steep
       group.add(m);
     }
   }
 
-  // 3. Dirt paths entering/leaving at exact edge midpoints so neighbors line up seamlessly
+  // 3. Dirt paths entering/leaving at exact edge midpoints so neighbors line up seamlessly — conform to terrain
   if (sq.paths.length > 0) {
     const pathMat = flatMat(sq.pathColor, { roughness: 0.95 });
     ctx.ownedMaterials.push(pathMat);
@@ -1413,7 +1454,8 @@ function buildSquareGroup(sq, ctx) {
       }
       const strip = new THREE.Mesh(new THREE.PlaneGeometry(w, h), pathMat);
       strip.rotation.x = -Math.PI / 2;
-      strip.position.set(px, 0.016, pz);
+      const gy = getGroundHeight(sq.centerX + px, sq.centerZ + pz);
+      strip.position.set(px, gy + 0.024, pz);
       strip.receiveShadow = true;
       group.add(strip);
     }
@@ -1422,12 +1464,12 @@ function buildSquareGroup(sq, ctx) {
     const hubR = sq.type === 'camp' ? WORLD.CAMP_PLAZA_RADIUS : pw * 0.65;
     const hub = new THREE.Mesh(new THREE.CircleGeometry(hubR, 12), pathMat);
     hub.rotation.x = -Math.PI / 2;
-    hub.position.y = 0.017;
+    hub.position.set(0, getGroundHeight(sq.centerX, sq.centerZ) + 0.025, 0);
     hub.receiveShadow = true;
     group.add(hub);
   }
 
-  // 4. Camp safe-zone visual ring (faint pulsing team-colored ring on the ground)
+  // 4. Camp safe-zone visual ring (faint pulsing team-colored ring on the ground) — conform to terrain
   if (sq.safeZone) {
     const teamSpec = TEAMS[sq.safeZone.team] || TEAMS.dawnsworn;
     const r = sq.safeZone.radius;
@@ -1437,7 +1479,7 @@ function buildSquareGroup(sq, ctx) {
     ctx.ownedMaterials.push(heartMat);
     const heart = new THREE.Mesh(new THREE.RingGeometry(2.2, 3.0, 12), heartMat);
     heart.rotation.x = -Math.PI / 2;
-    heart.position.set(sq.safeZone.localX, 0.022, sq.safeZone.localZ);
+    heart.position.set(sq.safeZone.localX, getGroundHeight(sq.safeZone.worldX, sq.safeZone.worldZ) + 0.03, sq.safeZone.localZ);
     group.add(heart);
 
     // Faint outer safe-zone ring marking the boundary in team color
@@ -1459,21 +1501,22 @@ function buildSquareGroup(sq, ctx) {
 
     const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.55, r + 0.15, 64), ringMat);
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(sq.safeZone.localX, 0.029, sq.safeZone.localZ);
+    ring.position.set(sq.safeZone.localX, getGroundHeight(sq.safeZone.worldX, sq.safeZone.worldZ) + 0.037, sq.safeZone.localZ);
     group.add(ring);
 
     const innerDisc = new THREE.Mesh(new THREE.CircleGeometry(r - 0.55, 48), innerTintMat);
     innerDisc.rotation.x = -Math.PI / 2;
-    innerDisc.position.set(sq.safeZone.localX, 0.026, sq.safeZone.localZ);
+    innerDisc.position.set(sq.safeZone.localX, getGroundHeight(sq.safeZone.worldX, sq.safeZone.worldZ) + 0.034, sq.safeZone.localZ);
     group.add(innerDisc);
 
     ctx.safeZoneRings.push({ mat: ringMat, phase: sq.col * 1.1 + sq.row });
   }
 
-  // 5. All exact & deterministically scattered scenery items
+  // 5. All exact & deterministically scattered scenery items — sit on deformed ground
   for (const item of sq.items) {
     const prop = buildSceneryProp(item, ctx);
-    prop.position.set(item.x, 0, item.z);
+    const wx = sq.centerX + item.x, wz = sq.centerZ + item.z;
+    prop.position.set(item.x, getGroundHeight(wx, wz), item.z);
     prop.rotation.y = item.rot || 0;
     // Assign gathering nodeId to hitbox for raycast selection
     if (prop.userData && prop.userData.isGatheringNode) {

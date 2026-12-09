@@ -48,6 +48,115 @@ export function createRng(seed) {
   };
 }
 
+// ── Elevation: Hordes.io low-poly stylized heightfield ──
+// Deterministic value-noise with smoothstep, octave stacking, plateaus & border cliffs.
+function hashLattice(x, z) {
+  // 2D hash from world integer lattice
+  let h = Math.imul(x * 374761393, 1) ^ Math.imul(z * 668265263, 1);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h >>> 0) / 4294967295) * 2 - 1; // [-1,1]
+}
+function fade(t) { return t*t*(3-2*t); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function valueNoise2D(x, z){
+  const xi = Math.floor(x), zi = Math.floor(z);
+  const xf = x - xi, zf = z - zi;
+  const u = fade(xf), v = fade(zf);
+  const n00 = hashLattice(xi, zi);
+  const n10 = hashLattice(xi+1, zi);
+  const n01 = hashLattice(xi, zi+1);
+  const n11 = hashLattice(xi+1, zi+1);
+  const nx0 = lerp(n00, n10, u);
+  const nx1 = lerp(n01, n11, u);
+  return lerp(nx0, nx1, v);
+}
+function fbm(x, z, octaves=4, lac=2.15, pers=0.52, baseFreq=1){
+  let amp=1, freq=baseFreq, sum=0, norm=0;
+  for(let i=0;i<octaves;i++){
+    sum += valueNoise2D(x*freq, z*freq) * amp;
+    norm += amp;
+    amp *= pers;
+    freq *= lac;
+  }
+  return sum / norm;
+}
+function pathCenterZ(worldX){
+  // winding sinusoidal road, west→east across entire world
+  return Math.sin(worldX*0.012)*32 + Math.sin(worldX*0.025 + 0.8)*9 + Math.cos(worldX*0.0065)*6;
+}
+export function getGroundHeight(worldX, worldZ){
+  const E = WORLD.ELEVATION;
+  if(!E || !E.enabled) return 0;
+  // Large rolling base
+  let h = fbm(worldX*E.frequency, worldZ*E.frequency, E.octaves, E.lacunarity, E.persistence, 1) * E.amplitude;
+  // Ridge boost for valleys
+  const ridge = 1 - Math.abs(fbm(worldX*0.005, worldZ*0.005, 2, 2, 0.5, 1));
+  h += ridge*ridge*5;
+  // Terrace plateaus every terraceStep meters (Hordes flats)
+  if(h > 4 && E.terraceStep > 0.1){
+    const terrace = Math.floor((h-4)/E.terraceStep)*E.terraceStep + 4;
+    const frac = (h - terrace)/E.terraceStep;
+    const blend = (frac*frac*(3-2*frac)); // smoothstep
+    const t = blend*E.terraceBlend + (1-E.terraceBlend);
+    h = lerp(terrace, h, t*0.55 + 0.45);
+  }
+  // Flatten sinusoidal path
+  const dPath = Math.abs(worldZ - pathCenterZ(worldX));
+  if(dPath < E.pathHalfWidth + 2.4){
+    const pathH = 1.2 + fbm(worldX*0.03, worldZ*0.03, 2, 2, 0.5, 1)*0.6;
+    const blend = 1 - Math.max(0, Math.min(1, (dPath - (E.pathHalfWidth-1.2)) / 2.4));
+    const s = blend*blend*(3-2*blend);
+    h = lerp(h, pathH, s*0.92);
+  }
+  // Angular outer border cliffs
+  const bounds = getWorldBoundsApprox();
+  if(bounds){
+    const dx = Math.max(0, Math.abs(worldX) - (bounds.halfX - E.borderWidth));
+    const dz = Math.max(0, Math.abs(worldZ) - (bounds.halfZ - E.borderWidth));
+    const edge = Math.max(dx, dz);
+    if(edge > 0){
+      const t = Math.min(1, edge / E.borderWidth);
+      const steep = Math.pow(t*t*(3-2*t), 1.85);
+      const jag = fbm(worldX*0.018, worldZ*0.018, 2, 2, 0.5, 1)*3 + fbm(worldX*0.04, worldZ*0.04, 2, 2, 0.5, 1)*1.2;
+      h += steep * E.borderHeight + t*4 + jag * t * 0.6;
+    }
+  }
+  return h;
+}
+// Approximate world bounds for border calc before full world built (cached)
+let _approxBounds = null;
+function getWorldBoundsApprox(){
+  if(_approxBounds) return _approxBounds;
+  // Fallback: compute from MAP_SQUARES grid extents if cachedWorld not yet built
+  try{
+    if(typeof MAP_SQUARES !== 'undefined' && MAP_SQUARES.length){
+      let minC=Infinity,maxC=-Infinity,minR=Infinity,maxR=-Infinity;
+      for(const sq of MAP_SQUARES){ if(Number.isFinite(sq.grid.col)){ minC=Math.min(minC,sq.grid.col); maxC=Math.max(maxC,sq.grid.col); minR=Math.min(minR,sq.grid.row); maxR=Math.max(maxR,sq.grid.row); } }
+      if(Number.isFinite(minC)){
+        const halfX = ((maxC - minC + 1)*WORLD.SQUARE_SIZE)/2;
+        const halfZ = ((maxR - minR + 1)*WORLD.SQUARE_SIZE)/2;
+        _approxBounds = { halfX, halfZ };
+        return _approxBounds;
+      }
+    }
+  }catch(e){}
+  return { halfX: 400, halfZ: 400 };
+}
+export function getGroundNormal(worldX, worldZ, eps=0.6){
+  const hL = getGroundHeight(worldX-eps, worldZ);
+  const hR = getGroundHeight(worldX+eps, worldZ);
+  const hD = getGroundHeight(worldX, worldZ-eps);
+  const hU = getGroundHeight(worldX, worldZ+eps);
+  const dx = (hR - hL)/(2*eps);
+  const dz = (hU - hD)/(2*eps);
+  // normal = (-dx, 1, -dz).normalized
+  const len = Math.hypot(dx, 1, dz);
+  return { x: -dx/len, y: 1/len, z: -dz/len, slope: Math.hypot(dx, dz) };
+}
+export function getGroundSlope(worldX, worldZ){
+  return getGroundNormal(worldX, worldZ).slope;
+}
+
 export function gridKey(col, row) {
   return `${col},${row}`;
 }

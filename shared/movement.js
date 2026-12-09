@@ -15,8 +15,8 @@
  *   (> 0 looking UP into the sky, < 0 diving DOWN toward the ground).
  */
 
-import { FLIGHT, FLIGHT_MODES, PLAYER } from './constants.js';
-import { clampPositionToWorld, getCollidersNear, getWorldData } from './world.js';
+import { FLIGHT, FLIGHT_MODES, PLAYER, WORLD } from './constants.js';
+import { clampPositionToWorld, getCollidersNear, getGroundHeight, getGroundNormal, getWorldData } from './world.js';
 
 export function wrapAngle(rad) {
   if (!Number.isFinite(rad)) return 0;
@@ -83,7 +83,9 @@ export function resolveWorldCollisions(
 ) {
   const isWorldObj = worldOrColliders && Array.isArray(worldOrColliders.squares);
   const worldData = isWorldObj ? worldOrColliders : getWorldData();
-  const skipGroundProps = (state.y || 0) >= FLIGHT.COLLIDER_CLEAR_HEIGHT;
+  const groundY = getGroundHeight(state.x, state.z);
+  const heightAboveGround = (state.y || 0) - groundY;
+  const skipGroundProps = heightAboveGround >= FLIGHT.COLLIDER_CLEAR_HEIGHT;
 
   if (!skipGroundProps) {
     const colliders = isWorldObj
@@ -273,12 +275,15 @@ export function stepPlayerMovement(state, input, dt, worldOrColliders, options =
     if (state.y >= FLIGHT.MAX_ALTITUDE) {
       state.y = FLIGHT.MAX_ALTITUDE;
       if (state.vy > 0) state.vy = 0;
-    } else if (state.y <= 0) {
-      state.y = 0;
-      state.vy = 0;
-      // Gently exit hover flight on intentional touchdown
-      if (descend || pitchVy < -0.5) {
-        clearFlightState(state);
+    } else {
+      const gY = getGroundHeight(state.x, state.z);
+      if (state.y <= gY + 0.02) {
+        state.y = gY;
+        state.vy = 0;
+        // Gently exit hover flight on intentional touchdown
+        if (descend || pitchVy < -0.5) {
+          clearFlightState(state);
+        }
       }
     }
 
@@ -364,20 +369,24 @@ export function stepPlayerMovement(state, input, dt, worldOrColliders, options =
       state.y = FLIGHT.MAX_ALTITUDE;
       if (state.vy > 0) state.vy = 0;
       if (state.flightPitch > 0) state.flightPitch = 0;
-    } else if (state.y <= 0) {
-      // Touch down cleanly back to ground movement
-      state.y = 0;
-      state.vy = 0;
-      state.vx = 0;
-      state.vz = 0;
-      clearFlightState(state);
+    } else {
+      const gY2 = getGroundHeight(state.x, state.z);
+      if (state.y <= gY2 + 0.08) {
+        // Touch down cleanly back to ground movement
+        state.y = gY2;
+        state.vy = 0;
+        state.vx = 0;
+        state.vz = 0;
+        clearFlightState(state);
+      }
     }
 
     return resolveWorldCollisions(state, PLAYER.RADIUS, worldOrColliders, prevX, prevZ);
   }
 
   // ---------- GROUND MOVEMENT & FIXED JUMP ARCS ----------
-  const grounded = state.y <= 0.0001 && state.vy <= 0;
+  const gY0 = getGroundHeight(state.x, state.z);
+  const grounded = state.y <= gY0 + 0.05 && state.vy <= 0.01;
 
   if (grounded) {
     if (canMove && speedMultiplier > 0) {
@@ -388,7 +397,31 @@ export function stepPlayerMovement(state, input, dt, worldOrColliders, options =
       const dirX = fwdX * normF + rightX * normR;
       const dirZ = fwdZ * normF + rightZ * normR;
       const dirMult = getGroundDirectionalSpeedMult(forward, right);
-      const speed = PLAYER.SPEED * speedMultiplier * dirMult;
+      let speed = PLAYER.SPEED * speedMultiplier * dirMult;
+
+      // Slope-aware speed: slow steeply uphill, slight slide downhill
+      {
+        const probeX = state.x + dirX * 0.9;
+        const probeZ = state.z + dirZ * 0.9;
+        const hCur = getGroundHeight(state.x, state.z);
+        const hNext = getGroundHeight(probeX, probeZ);
+        const dH = hNext - hCur;
+        const slope = Math.abs(dH) / 0.9; // approx grade
+        const maxS = WORLD.ELEVATION?.maxSlope || 0.95;
+        if(slope > 0.45){
+          if(dH > 0){
+            // uphill — heavy slowdown
+            const uphillFactor = Math.max(0.18, 1 - (slope/maxS)*0.85);
+            speed *= uphillFactor;
+            if(slope > maxS*1.05){
+              speed *= 0.2; // nearly block cliffs
+            }
+          } else if(slope > maxS*0.9){
+            // gentle downhill slide boost
+            speed *= Math.min(1.18, 1 + (slope - 0.9)*0.4);
+          }
+        }
+      }
 
       // Instant zero-inertia start, stop, and direction changes
       state.vx = dirX * speed || 0;
@@ -401,6 +434,13 @@ export function stepPlayerMovement(state, input, dt, worldOrColliders, options =
     // Trigger jump after setting takeoff horizontal velocity so the arc locks cleanly
     if (canMove && jump) {
       state.vy = PLAYER.JUMP_SPEED;
+      // leave ground immediately
+      state.y = gY0 + 0.08;
+    } else {
+      // Snap to ground height (follow terrain)
+      // Will be re-snapped after horizontal move as well
+      state.y = gY0;
+      state.vy = 0;
     }
   } else if (!canMove) {
     // Hard CC (stun/root/death) halts horizontal drift mid-air while gravity finishes descent
@@ -413,12 +453,27 @@ export function stepPlayerMovement(state, input, dt, worldOrColliders, options =
   state.x += state.vx * dt;
   state.z += state.vz * dt;
 
-  if (state.y > 0 || state.vy > 0) {
-    state.vy -= PLAYER.GRAVITY * dt;
-    state.y += state.vy * dt;
-    if (state.y <= 0) {
-      state.y = 0;
-      state.vy = 0;
+  // Follow terrain while grounded, otherwise free fall
+  if (grounded && !jump) {
+    const ngY = getGroundHeight(state.x, state.z);
+    state.y = ngY;
+    // steep cliff slide: if slope > maxSlope push back slightly
+    const slope = getGroundNormal(state.x, state.z).slope;
+    if(slope > (WORLD.ELEVATION?.maxSlope || 0.95) * 1.1){
+      // push slightly downhill
+      const n = getGroundNormal(state.x, state.z);
+      state.x += n.x * 0.08;
+      state.z += n.z * 0.08;
+    }
+  } else {
+    if (state.y > gY0 || state.vy > 0) {
+      state.vy -= PLAYER.GRAVITY * dt;
+      state.y += state.vy * dt;
+      const gY1 = getGroundHeight(state.x, state.z);
+      if (state.y <= gY1) {
+        state.y = gY1;
+        state.vy = 0;
+      }
     }
   }
 

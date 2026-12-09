@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Hordes.io — Low-Poly Terrain Prototype</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#9fd6ff}
+  canvas{display:block}
+  #badge{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:rgba(15,23,33,.86);border:1px solid rgba(255,255,255,.14);color:#e8f3ff;padding:10px 16px;border-radius:12px;font:700 12px/1 system-ui,sans-serif;letter-spacing:.04em;backdrop-filter:blur(8px);pointer-events:none}
+  #legend{position:fixed;bottom:14px;left:14px;background:rgba(15,23,33,.82);color:#cfe6ff;padding:10px 12px;border-radius:10px;font:500 11px/1.6 system-ui,sans-serif;max-width:280px}
+  #legend b{color:#fff}
+</style>
+<script async src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.172.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.172.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="badge">⛰ VERDANT REALMS — Hordes.io Terrain Prototype · Orbit drag · Wheel zoom · Plateaus + Sinusoidal Path + Cliffs</div>
+<div id="legend">
+  <b>Layered Simplex</b>: valleys · plateaus · angular border cliffs<br/>
+  <b>Flat-shaded</b>: toNonIndexed() + computeVertexNormals()<br/>
+  <b>Vertex color</b> by elevation &amp; slope: green flat · tan path · slate cliffs<br/>
+  <b>Instanced</b> pines (cones) + rocks (icosa) on flat grass · Water plane
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
+
+// Scene / camera
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#9fd6ff');
+scene.fog = new THREE.Fog('#bfe8f0', 420, 1100);
+
+const camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.1, 2000);
+camera.position.set(78, 68, 118);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap; // crisp but soft for Hordes.io
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+document.body.appendChild(renderer.domElement);
+
+// Controls
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.target.set(0, 2, 0);
+controls.minDistance = 8;
+controls.maxDistance = 420;
+controls.maxPolarAngle = Math.PI/2.08; // don't go under ground
+controls.update();
+
+// Lights — directional sunlight with crisp shadows
+const hemi = new THREE.HemisphereLight(0xffffff, 0x4a6b8a, 0.85);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xfff4d8, 1.45);
+sun.position.set(85, 130, 45);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 420;
+sun.shadow.camera.left = -220;
+sun.shadow.camera.right = 220;
+sun.shadow.camera.top = 220;
+sun.shadow.camera.bottom = -220;
+sun.shadow.bias = -0.0008;
+sun.shadow.radius = 1.5; // crisp Hordes shadows
+scene.add(sun);
+scene.add(sun.target);
+sun.target.position.set(0,0,0);
+
+const fill = new THREE.DirectionalLight(0xbfe4ff, 0.35);
+fill.position.set(-70, 40, -80);
+scene.add(fill);
+
+// --- Simplex layered noise terrain ---
+const simplex = new SimplexNoise();
+const WORLD_SIZE = 520; // world spans -260..260
+const SEGMENTS = 220; // subdivided → ~ 96k tris after non-indexed
+
+function smoothstep(a,b,t){ t=Math.max(0,Math.min(1,(t-a)/(b-a||1))); return t*t*(3-2*t); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+
+// Path: winding sinusoidal dirt road across map, west→east with gentle S curve
+function pathCenterZ(x){
+  // Hordes-style meandering path
+  return Math.sin(x*0.012)*32 + Math.sin(x*0.025 + 0.8)*9 + Math.cos(x*0.0065)*6;
+}
+function distToPath(x,z){
+  return Math.abs(z - pathCenterZ(x));
+}
+
+function baseNoiseHeight(x,z){
+  // Layered simplex for rolling valleys
+  let h = 0;
+  h += simplex.noise(x*0.0035, z*0.0035) * 16; // large hills
+  h += simplex.noise(x*0.009, z*0.009) * 7;    // mids
+  h += simplex.noise(x*0.022, z*0.022) * 2.2; // detail
+  h += simplex.noise(x*0.045, z*0.045) * 0.9;  // micro
+  // Valley carve: second octave with ridged
+  const ridge = 1 - Math.abs(simplex.noise(x*0.005, z*0.005));
+  h += ridge*ridge*5;
+  return h;
+}
+
+function cliffBorderHeight(x,z){
+  // Steep angular cliff borders outside playable edge
+  const half = WORLD_SIZE/2 - 6;
+  const dx = Math.max(0, Math.abs(x) - (half-38));
+  const dz = Math.max(0, Math.abs(z) - (half-38));
+  const edge = Math.max(dx, dz);
+  if(edge<=0) return 0;
+  const t = Math.min(1, edge/38);
+  // angular jaggedness from simplex
+  const jag = simplex.noise(x*0.018, z*0.018)*3 + simplex.noise(x*0.04, z*0.04)*1.2;
+  // sharp step: smoothstep 0→1 then raise to power for angular
+  const h = Math.pow(smoothstep(0,1,t), 1.85) * 24 + t*4 + jag * t;
+  return h;
+}
+
+function heightAt(x,z){
+  let h = baseNoiseHeight(x,z);
+  // --- plateaus: quantize to flat steps for Hordes terraces ---
+  // Keep valleys natural, flatten only mid-high areas
+  if(h > 4){
+    const terrace = Math.floor((h-4)/4.2)*4.2 + 4;
+    const frac = (h - terrace)/4.2;
+    const flat = smoothstep(0.32, 0.78, frac);
+    h = lerp(terrace, h, flat*0.55 + 0.45);
+  }
+  // Carve path flat
+  const dPath = distToPath(x,z);
+  if(dPath < 6.2){
+    const pathH = 1.2 + simplex.noise(x*0.03, z*0.03)*0.6;
+    const blend = 1 - smoothstep(2.2, 6.2, dPath);
+    h = lerp(h, pathH, blend*0.92);
+  }
+  // Add border cliffs last
+  h += cliffBorderHeight(x,z);
+  return h;
+}
+
+// Build subdivided plane
+const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, SEGMENTS, SEGMENTS);
+geo.rotateX(-Math.PI/2);
+
+// Displace Y by layered noise + plateaus + cliffs
+const pos = geo.attributes.position;
+for(let i=0;i<pos.count;i++){
+  const x = pos.getX(i), z = pos.getZ(i);
+  pos.setY(i, heightAt(x,z));
+}
+pos.needsUpdate = true;
+
+// Keep indexed for sampling, then convert to non-indexed for flat-shaded facets
+geo.computeBoundingBox();
+const nonIndexed = geo.toNonIndexed();
+nonIndexed.computeVertexNormals(); // every triangle facet catches light distinctly
+
+// Vertex coloring by elevation & slope angle
+const colors = [];
+const colGreen = new THREE.Color('#3bb95a'); // vibrant grass
+const colGreenHi = new THREE.Color('#4ade80');
+const colTan = new THREE.Color('#c9ad7c'); // sandy path
+const colTanDark = new THREE.Color('#b89a6a');
+const colSlate = new THREE.Color('#4a545e'); // steep cliff
+const colSlateDark = new THREE.Color('#2f3840');
+const colRock = new THREE.Color('#a8b0b7');
+
+const nAttr = nonIndexed.attributes.normal;
+const pAttr = nonIndexed.attributes.position;
+for(let i=0;i<pAttr.count;i++){
+  const x = pAttr.getX(i), y = pAttr.getY(i), z = pAttr.getZ(i);
+  const nx = nAttr.getX(i), ny = nAttr.getY(i), nz = nAttr.getZ(i);
+  // slope: 0=flat, 1=vertical
+  const slope = 1 - Math.max(0, ny); // nylon up
+  const dPath = distToPath(x,z);
+  let c = new THREE.Color();
+  if(slope > 0.58){
+    // steep cliff faces — dark slate, darker with height
+    const t = smoothstep(0.58, 0.86, slope);
+    c.copy(colSlate).lerp(colSlateDark, t*0.6 + Math.min(1, y/22)*0.2);
+    // add slight noise variation for facets
+    c.offsetHSL( (Math.random()-0.5)*0.02, 0, (Math.random()-0.5)*0.06 );
+  } else if(dPath < 4.8){
+    // winding path — sandy tan with soft feather
+    const t = 1 - smoothstep(2.0, 4.8, dPath);
+    c.copy(colGreen).lerp(colTan, 0.92*t + 0.08);
+    // darken center line slightly
+    if(dPath<1.8) c.lerp(colTanDark, 0.25);
+  } else {
+    // flat green — vibrant, variation by elevation for valleys/plateaus
+    const hNorm = THREE.MathUtils.clamp((y+6)/18, 0, 1);
+    c.copy(colGreen).lerp(colGreenHi, hNorm*0.35);
+    // high plateaus slightly drier
+    if(y>11) c.lerp(colRock, smoothstep(11, 18, y)*0.22);
+  }
+  colors.push(c.r, c.g, c.b);
+}
+nonIndexed.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+const groundMat = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.92,
+  metalness: 0.02,
+  flatShading: false, // normals are flat due to toNonIndexed, keep material smooth to use them
+});
+const terrain = new THREE.Mesh(nonIndexed, groundMat);
+terrain.receiveShadow = true;
+terrain.castShadow = false;
+scene.add(terrain);
+
+// Wire bounding box skirt (distant ground under cliffs)
+const skirtY = -6;
+const skirtGeo = new THREE.PlaneGeometry(WORLD_SIZE+180, WORLD_SIZE+180, 2, 2);
+skirtGeo.rotateX(-Math.PI/2);
+const skirtPos = skirtGeo.attributes.position;
+for(let i=0;i<skirtPos.count;i++) skirtPos.setY(i, skirtY);
+skirtPos.needsUpdate=true;
+skirtGeo.computeVertexNormals();
+const skirt = new THREE.Mesh(skirtGeo, new THREE.MeshStandardMaterial({color:'#3a4a52', roughness:0.98}));
+skirt.position.y = 0;
+skirt.receiveShadow = true;
+scene.add(skirt);
+
+// Water plane at low elevation — semi-transparent flat blue
+const water = new THREE.Mesh(
+  new THREE.PlaneGeometry(780, 780),
+  new THREE.MeshStandardMaterial({
+    color:'#3b82f6',
+    transparent:true,
+    opacity:0.42,
+    roughness:0.08,
+    metalness:0.08,
+    side: THREE.DoubleSide
+  })
+);
+water.rotation.x = -Math.PI/2;
+water.position.y = -2.2; // just below valleys, above skirt
+water.receiveShadow = true;
+scene.add(water);
+// subtle second water shimmer ring
+const water2 = new THREE.Mesh(new THREE.RingGeometry(180, 780/2, 64), new THREE.MeshBasicMaterial({color:'#60a5fa', transparent:true, opacity:0.08, side:THREE.DoubleSide}));
+water2.rotation.x = -Math.PI/2;
+water2.position.y = -1.9;
+scene.add(water2);
+
+// --- Instanced pines & rocks on flat grass only ---
+// Build instanced meshes: trunk + 2 cone levels share same transforms
+const TRUNK_GEO = new THREE.CylinderGeometry(0.13, 0.18, 1.0, 6);
+TRUNK_GEO.translate(0, 0.5, 0);
+const LOW_CONE = new THREE.ConeGeometry(1.15, 2.2, 6);
+LOW_CONE.translate(0, 1.0+1.1, 0);
+const HIGH_CONE = new THREE.ConeGeometry(0.78, 1.7, 6);
+HIGH_CONE.translate(0, 1.0+2.2+0.85, 0);
+const ROCK_GEO = new THREE.IcosahedronGeometry(0.55, 0);
+const dummy = new THREE.Object3D();
+
+const MAX_TREES = 220;
+const MAX_ROCKS = 140;
+
+// Sample placements deterministically
+const treePositions = [];
+const rockPositions = [];
+for(let attempt=0; attempt<3800 && treePositions.length < MAX_TREES; attempt++){
+  const x = (Math.random()*2-1)*(WORLD_SIZE/2 - 28);
+  const z = (Math.random()*2-1)*(WORLD_SIZE/2 - 28);
+  const y = heightAt(x,z);
+  if(y < -0.8 || y > 13.5) continue;
+  if(distToPath(x,z) < 6.5) continue; // not on path
+  if(cliffBorderHeight(x,z) > 2) continue;
+  // slope check via sampling neighbors
+  const h1 = heightAt(x+0.7,z), h2 = heightAt(x-0.7,z), h3 = heightAt(x,z+0.7), h4 = heightAt(x,z-0.7,z);
+  const slope = (Math.abs(h1-y)+Math.abs(h2-y)+Math.abs(h3-y)+Math.abs(h4-y))/4;
+  if(slope > 0.55) continue;
+  // scatter spacing: ensure not too close to existing
+  let ok=true;
+  for(const p of treePositions){ if(Math.hypot(x-p.x, z-p.z) < 3.2) { ok=false; break; } }
+  if(!ok) continue;
+  treePositions.push({x,y,z, s: 0.85 + Math.random()*0.35, r: Math.random()*Math.PI*2});
+}
+for(let attempt=0; attempt<3000 && rockPositions.length < MAX_ROCKS; attempt++){
+  const x = (Math.random()*2-1)*(WORLD_SIZE/2 - 22);
+  const z = (Math.random()*2-1)*(WORLD_SIZE/2 - 22);
+  const y = heightAt(x,z);
+  if(y < -1.2 || y > 12) continue;
+  if(distToPath(x,z) < 4) continue;
+  if(cliffBorderHeight(x,z) > 1.5) continue;
+  // near trees avoid
+  let ok=true;
+  for(const p of treePositions){ if(Math.hypot(x-p.x, z-p.z) < 2.4) { ok=false; break; } }
+  if(!ok) continue;
+  rockPositions.push({x,y,z, s: 0.65+Math.random()*0.55, r: Math.random()*Math.PI});
+}
+
+// Instanced trunks
+const trunkMat = new THREE.MeshStandardMaterial({color:'#4a2f1e', roughness:0.95});
+const trunkMesh = new THREE.InstancedMesh(TRUNK_GEO, trunkMat, treePositions.length);
+trunkMesh.castShadow = true; trunkMesh.receiveShadow = true;
+treePositions.forEach((p,i)=>{
+  dummy.position.set(p.x, p.y, p.z);
+  dummy.rotation.y = p.r;
+  dummy.scale.set(p.s, p.s, p.s);
+  dummy.updateMatrix();
+  trunkMesh.setMatrixAt(i, dummy.matrix);
+});
+trunkMesh.instanceMatrix.needsUpdate = true;
+scene.add(trunkMesh);
+
+const foliageDark = new THREE.MeshStandardMaterial({color:'#2e7d37', roughness:0.88});
+const foliageMid = new THREE.MeshStandardMaterial({color:'#3a9a45', roughness:0.88});
+const lowMesh = new THREE.InstancedMesh(LOW_CONE, foliageDark, treePositions.length);
+const highMesh = new THREE.InstancedMesh(HIGH_CONE, foliageMid, treePositions.length);
+[lowMesh, highMesh].forEach(m=>{ m.castShadow=true; m.receiveShadow=true; });
+treePositions.forEach((p,i)=>{
+  dummy.position.set(p.x, p.y, p.z);
+  dummy.rotation.y = p.r;
+  dummy.scale.set(p.s, p.s, p.s);
+  dummy.updateMatrix();
+  lowMesh.setMatrixAt(i, dummy.matrix);
+  highMesh.setMatrixAt(i, dummy.matrix);
+});
+lowMesh.instanceMatrix.needsUpdate = true;
+highMesh.instanceMatrix.needsUpdate = true;
+scene.add(lowMesh); scene.add(highMesh);
+
+// Rocks instanced
+const rockMat = new THREE.MeshStandardMaterial({color:'#88929c', roughness:0.92, flatShading:true});
+const rockMesh = new THREE.InstancedMesh(ROCK_GEO, rockMat, rockPositions.length);
+rockMesh.castShadow = true; rockMesh.receiveShadow = true;
+rockPositions.forEach((p,i)=>{
+  dummy.position.set(p.x, p.y, p.z - 0.02);
+  dummy.rotation.set(Math.random()*0.4, p.r, Math.random()*0.4);
+  dummy.scale.set(p.s, p.s*0.75, p.s);
+  dummy.updateMatrix();
+  rockMesh.setMatrixAt(i, dummy.matrix);
+  // subtle color variation per instance
+  const v = 0.9 + Math.random()*0.18;
+  rockMesh.setColorAt?.(i, new THREE.Color(v*0.54, v*0.56, v*0.59));
+});
+rockMesh.instanceMatrix.needsUpdate = true;
+if(rockMesh.instanceColor) rockMesh.instanceColor.needsUpdate = true;
+scene.add(rockMesh);
+
+// Optional: add a few larger cliff boulders near borders
+for(let i=0;i<16;i++){
+  const ang = (i/16)*Math.PI*2;
+  const r = WORLD_SIZE/2 - 10;
+  const x = Math.cos(ang)*r + (Math.random()-0.5)*12;
+  const z = Math.sin(ang)*r + (Math.random()-0.5)*12;
+  const y = heightAt(x,z);
+  const b = new THREE.Mesh(new THREE.IcosahedronGeometry(1.4+Math.random()*0.8,0), new THREE.MeshStandardMaterial({color:'#5a6670', roughness:0.95, flatShading:true}));
+  b.position.set(x, y-0.2, z);
+  b.castShadow=true; b.receiveShadow=true;
+  b.rotation.set(Math.random()*1, Math.random()*1, Math.random()*1);
+  scene.add(b);
+}
+
+// Resize + loop
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+renderer.setAnimationLoop(()=>{
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

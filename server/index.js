@@ -48,6 +48,7 @@ import {
 } from '../shared/constants.js';
 import {
   findNearestTeamCamp,
+  getGroundHeight,
   getWorldData,
   isInSafeZone,
   pickRandomTeamCamp,
@@ -272,17 +273,19 @@ function broadcastJson(payload, excludeId = null) {
 function pickSpotInCamp(camp, teamId) {
   const fallbackYaw = TEAMS[teamId]?.defaultFacingYaw ?? 0;
   if (!camp || !camp.safeZone) {
-    return { x: 0, y: 0, z: 0, yaw: fallbackYaw, campName: 'Sanctuary' };
+    return { x: 0, y: getGroundHeight(0,0), z: 0, yaw: fallbackYaw, campName: 'Sanctuary' };
   }
   const sz = camp.safeZone;
   const angle = Math.random() * Math.PI * 2;
   const r =
     WORLD.CAMP_SPAWN_MIN_RADIUS +
     Math.random() * (WORLD.CAMP_SPAWN_MAX_RADIUS - WORLD.CAMP_SPAWN_MIN_RADIUS);
+  const x = sz.worldX + Math.cos(angle) * r;
+  const z = sz.worldZ + Math.sin(angle) * r;
   const pos = {
-    x: sz.worldX + Math.cos(angle) * r,
-    y: 0,
-    z: sz.worldZ + Math.sin(angle) * r,
+    x,
+    y: getGroundHeight(x, z),
+    z,
     yaw: sz.yaw,
   };
   resolveWorldCollisions(pos, PLAYER.RADIUS, worldData, sz.worldX, sz.worldZ);
@@ -2008,7 +2011,7 @@ function tick() {
         player.activeCast = null;
         clearAllEffects(player);
         player.state.x = spawn.x;
-        player.state.y = 0;
+        player.state.y = getGroundHeight(spawn.x, spawn.z);
         player.state.z = spawn.z;
         player.state.vx = 0;
         player.state.vy = 0;

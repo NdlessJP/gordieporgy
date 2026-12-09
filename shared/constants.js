@@ -28,6 +28,23 @@ export const WORLD = {
   CAMP_SPAWN_MIN_RADIUS: 2.8,
   CAMP_SPAWN_MAX_RADIUS: 5.4,
   CAMP_PLAZA_RADIUS: 11.5,
+  // —— Elevation (Hordes.io low-poly stylized) ——
+  ELEVATION: {
+    enabled: true,
+    // Base noise — rolling valleys & plateaus
+    amplitude: 14.0, // peak height (meters)
+    frequency: 0.0038, // large hill wavelength
+    octaves: 4,
+    lacunarity: 2.15,
+    persistence: 0.52,
+    terraceStep: 4.2, // Hordes-style flat plateaus every 4.2m
+    terraceBlend: 0.45, // 0=sharp steps, 1=smooth hills
+    // Outer border angular cliffs
+    borderWidth: 38, // start cliffs this far inside outer edge
+    borderHeight: 22,
+    pathHalfWidth: 3.6, // flatten sinusoidal road
+    maxSlope: 0.95, // ~43° — steeper blocks walking (slide)
+  },
 };
 
 // All races share identical movement speed, collision radius, and click target size.
