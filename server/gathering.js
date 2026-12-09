@@ -340,11 +340,9 @@ export function createGatheringManager({ players, worldData, broadcastJson, send
   }
 
   function onPlayerDamaged(playerId) {
-    const rec = playerGathering.get(playerId);
-    if (!rec) return;
-    const player = players.get(playerId);
-    if (!player) return;
-    cancelGathering(player, 'damaged');
+    // Gathering is not interrupted by damage (allows harvesting near monsters after clearing)
+    // Previously cancelled on damage, which made starter nodes impossible when slimes wandered nearby.
+    return;
   }
 
   function onPlayerDisconnect(playerId) {

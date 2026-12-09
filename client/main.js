@@ -617,10 +617,8 @@ if (flightModeBtn) {
   flightModeBtn.addEventListener('click', () => switchPreferredFlightMode());
 }
 input.onEscape(() => {
-  // Clear gathering selection first (like target)
-  if (gatheringSystem && gatheringSystem.getSelectedNodeId()) {
+  if (typeof gatheringSystem !== 'undefined' && gatheringSystem && gatheringSystem.getSelectedNodeId()) {
     gatheringSystem.clearSelection();
-    // Don't return - also clear combat target if needed
   }
   if (craftingSystem && craftingSystem.isOpen()) {
     craftingSystem.setOpen(false);
@@ -1942,8 +1940,7 @@ function handleCanvasTargetClick(clientX, clientY) {
     setSelectedTarget(hitData.entityId);
   } else {
     setSelectedTarget(null);
-    // Don't clear gathering on empty click - let gathering stay selected until Esc or new gathering click
-    // if (gatheringSystem) gatheringSystem.clearSelection();
+    if (gatheringSystem) gatheringSystem.clearSelection();
   }
 }
 
@@ -2769,6 +2766,7 @@ function updateCombatHUD(nowMs) {
   // Target frame, cast bar, rear-arc flank indicator & ground selection ring
   const target = getTargetEntity();
   let hostileTargetCasting = false;
+
   if (!target || target.dead) {
     if (selectedTargetId !== null) setSelectedTarget(null);
     targetPanel.hidden = true;
@@ -2869,17 +2867,17 @@ function updateCombatHUD(nowMs) {
     renderEffectsRow(targetEffectsEl, target.effects);
   }
 
-  // --- Gathering target panel (independent, enemy-style but does not break combat) ---
+  // --- Gathering panel (separate, does not interfere with combat) ---
   try {
-    const _gSel = gatheringSystem ? gatheringSystem.getSelectedNodeId() : null;
+    const _gSel = (typeof gatheringSystem !== 'undefined' && gatheringSystem) ? gatheringSystem.getSelectedNodeId() : null;
     const _gNode = _gSel ? gatheringSystem.gatheringNodes.find(n=>n.id===_gSel) : null;
-    if (_gNode && gatheringPanel && gatheringNameEl) {
+    if (_gNode && typeof gatheringPanel !== 'undefined' && gatheringPanel && gatheringNameEl) {
       const gDist = Math.hypot(_gNode.worldX - localEnt.renderX, _gNode.worldZ - localEnt.renderZ);
       const gDepleted = gatheringSystem.depletedNodes && gatheringSystem.depletedNodes.has(_gSel);
       const gCanGather = gDist <= 3.2 && !gDepleted && !localEnt.dead;
       const gLvlReq = _gNode.spec ? _gNode.spec.levelReq : 1;
       const gProf = _gNode.spec ? _gNode.spec.profession : '';
-      const gLvlOk = (()=>{ try{ const st = professionState && professionState[gProf]; return st ? st.level >= gLvlReq : true; } catch(e){ return true; }})();
+      const gLvlOk = (()=>{ try{ const st = typeof professionState !== 'undefined' ? professionState[gProf] : null; return st ? st.level >= gLvlReq : true; } catch(e){ return true; }})();
       gatheringPanel.hidden = false;
       gatheringNameEl.textContent = _gNode.spec ? _gNode.spec.name : _gNode.kind;
       gatheringDistEl.textContent = gDepleted ? 'Depleted' : `${gDist.toFixed(1)}m`;
@@ -2890,33 +2888,17 @@ function updateCombatHUD(nowMs) {
         try { const lg = gatheringSystem._getGathering ? gatheringSystem._getGathering() : null; if (lg && lg.state==='gathering') { const tot=4000; const el=Date.now()-lg.startAt; prog=Math.min(1, el/tot); } } catch(e){}
         gatheringHpFill.style.width = `${Math.min(100, prog*100)}%`;
         gatheringHpText.textContent = `Gathering ${Math.round(prog*100)}%`;
-        gatheringEffectsEl.innerHTML = `<span style=\"font-size:11px;color:#4ade80\">Channeling...</span>`;
+        gatheringEffectsEl.innerHTML = `<span style="font-size:11px;color:#4ade80">Channeling...</span>`;
       } else {
         const pct = gDepleted ? 0 : Math.max(0, Math.min(100, 100 - (gDist/8)*100));
         gatheringHpFill.style.width = `${pct}%`;
         gatheringHpText.textContent = gDepleted ? 'Respawns ~45s' : (gCanGather ? 'Press [H] to harvest' : `${gDist.toFixed(1)}m — move within 3m`);
         gatheringEffectsEl.innerHTML = gDepleted ? '<span style="font-size:11px;color:#f87171">Depleted — will regrow</span>' : `<span style="font-size:11px;color:${gCanGather ? '#4ade80' : '#a3a3a3'}">${gCanGather ? 'Click again or press H' : 'Approach to harvest'}</span>`;
       }
-      // Keep green gathering ring visible (setSelectedNode already did, but ensure)
-      if (!gDepleted && !gatheringSystem.isGatheringActive()) {
-        // Don't override combat ring if combat target exists? Gathering ring is separate - we show gathering ring only when no combat target to avoid ring conflict
-        // If combat target exists, gathering ring will be hidden by combat ring - keep gathering ring as inner gatherRing pulsing instead
-        if (!target || target.dead) world.setTargetRing(true, _gNode.worldX, _gNode.worldZ, 1.15, gCanGather ? '#4ade80' : '#a3a3a3', null);
-      }
-    } else if (gatheringPanel) {
+    } else if (typeof gatheringPanel !== 'undefined' && gatheringPanel) {
       gatheringPanel.hidden = true;
-      // Only clear world ring if no combat target
-      if ((!target || target.dead) && world && typeof world.setTargetRing === 'function') {
-        // Don't clear if gathering was just deselected but combat still none - clear
-        // Let gatheringSystem handle its own ring, but ensure world ring cleared
-        const combatExists = target && !target.dead;
-        if (!combatExists && !_gNode) {
-          // Only clear if world ring was green (gathering) - check by not overriding combat ring
-          // Simple: if no gathering and no combat, clear
-        }
-      }
     }
-  } catch(e) {}
+  } catch(e) { /* gathering panel never breaks combat */ }
 
   // Ability bar cooldown sweeps, GCD curtain, reactive proc glow & interrupt pulse
   const stunned = isLocalStunned();

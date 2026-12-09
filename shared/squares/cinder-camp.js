@@ -64,7 +64,7 @@ export default {
       { kind: 'ember_pit', x: 26, z: -58, radius: 5.2 },
 
       // --- Gathering nodes (Timbering & Mining) ---
-      { kind: 'oak_tree', x: 38, z: 38, rot: 0.2 },
+      { kind: 'oak_tree', x: 44, z: 44, rot: 0.2 },
       { kind: 'copper_vein', x: -38, z: -40, rot: -0.3 },
       { kind: 'pine_tree', x: 36, z: -38, rot: 0.15 },
     ],

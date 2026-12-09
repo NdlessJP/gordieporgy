@@ -85,7 +85,7 @@ export default {
       { kind: 'field_stones', x: 32, z: 20, rot: -0.5, scale: 1.05 },
 
       // --- Gathering nodes (Timbering & Mining) ---
-      { kind: 'oak_tree', x: -38, z: -38, rot: 0.2 },
+      { kind: 'oak_tree', x: -44, z: -44, rot: 0.2 },
       { kind: 'copper_vein', x: 38, z: 40, rot: -0.3 },
       { kind: 'pine_tree', x: -36, z: 38, rot: 0.15 },
     ],
