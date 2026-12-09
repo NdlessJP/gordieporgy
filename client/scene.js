@@ -1589,6 +1589,8 @@ export function createGameScene(container) {
 
   // ground skirt removed — was flat green plane extending past world border (-0.35) and covering deformed terrain valleys
   const { bounds } = worldData;
+  const spanX = bounds.maxX - bounds.minX;
+  const spanZ = bounds.maxZ - bounds.minZ;
 
   // Build every registered map square inside its own THREE.Group
   const squaresRoot = new THREE.Group();
