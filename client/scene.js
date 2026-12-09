@@ -1327,7 +1327,7 @@ function buildWaterEdge(dir, ownedMaterials) {
   });
   ownedMaterials.push(waterMat, deepMat);
 
-  const waterY = -7.2; // Just below beach dip (-7.5) so it reads as waterline
+  const waterY = -14.5; // Just below beach dip (-14.8) — below camp valleys (-14) so camps stay dry
   const shoreW = WORLD.SQUARE_SIZE;
   const shoreD = 36;
 

@@ -75,16 +75,19 @@ class TerrainChunk {
             h = lerp(terrace, h, t*0.55 + 0.45);
           }
           if(worldBounds){
-            const dx = Math.max(0, Math.abs(wx) - (worldBounds.halfX - E.borderWidth));
-            const dz = Math.max(0, Math.abs(wz) - (worldBounds.halfZ - E.borderWidth));
+            const eastInner = worldBounds.maxX - E.borderWidth;
+            const westInner = worldBounds.minX + E.borderWidth;
+            const southInner = worldBounds.maxZ - E.borderWidth;
+            const northInner = worldBounds.minZ + E.borderWidth;
+            const dx = wx > eastInner ? wx - eastInner : wx < westInner ? westInner - wx : 0;
+            const dz = wz > southInner ? wz - southInner : wz < northInner ? northInner - wz : 0;
             const edge = Math.max(dx, dz);
             if(edge > 0){
               const t = Math.min(1, edge / E.borderWidth);
               const shore = Math.pow(t*t*(3-2*t), 1.35);
               const jag = fbm(wx*0.018, wz*0.018, 2, 2, 0.5, 1)*1.1;
-              const waterLevel = -7.5;
-              // Shore slopes down toward water — gentle beach blend, not a cliff wall
-              h = lerp(h, waterLevel + jag * 0.9, shore * 0.92);
+              const waterLevel = -14.8;
+              h = lerp(h, waterLevel + jag * 0.7, shore * 0.92);
             }
           }
         }
@@ -138,7 +141,12 @@ function buildChunks(squares){
   if(!Number.isFinite(minC)){ minC=0; maxC=3; minR=0; maxR=3; }
   const halfX = ((maxC-minC+1)*200)/2;
   const halfZ = ((maxR-minR+1)*200)/2;
-  bakedBounds={ halfX, halfZ };
+  // Store true world extents (world is offset, e.g. 0..3 gives -100..700, center 300)
+  const minX = minC*200 - 100;
+  const maxX = maxC*200 + 100;
+  const minZ = minR*200 - 100;
+  const maxZ = maxR*200 + 100;
+  bakedBounds={ halfX, halfZ, minX, maxX, minZ, maxZ };
   chunksByKey.clear(); chunksList=[];
   for(let r=minR; r<=maxR; r++){
     for(let c=minC; c<=maxC; c++){
@@ -185,15 +193,19 @@ export function getTerrainHeight(wx,wz){
     h = lerp(terrace, h, t*0.55 + 0.45);
   }
   if(bakedBounds){
-    const dx = Math.max(0, Math.abs(wx) - (bakedBounds.halfX - E.borderWidth));
-    const dz = Math.max(0, Math.abs(wz) - (bakedBounds.halfZ - E.borderWidth));
+    const eastInner = bakedBounds.maxX - E.borderWidth;
+    const westInner = bakedBounds.minX + E.borderWidth;
+    const southInner = bakedBounds.maxZ - E.borderWidth;
+    const northInner = bakedBounds.minZ + E.borderWidth;
+    const dx = wx > eastInner ? wx - eastInner : wx < westInner ? westInner - wx : 0;
+    const dz = wz > southInner ? wz - southInner : wz < northInner ? northInner - wz : 0;
     const edge = Math.max(dx, dz);
     if(edge > 0){
       const t = Math.min(1, edge / E.borderWidth);
       const shore = Math.pow(t*t*(3-2*t), 1.35);
       const jag = fbm(wx*0.018, wz*0.018, 2, 2, 0.5, 1)*1.1;
-      const waterLevel = -7.5;
-      h = lerp(h, waterLevel + jag * 0.9, shore * 0.92);
+      const waterLevel = -14.8;
+      h = lerp(h, waterLevel + jag * 0.7, shore * 0.92);
     }
   }
   return h;
