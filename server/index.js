@@ -2044,11 +2044,16 @@ function tick() {
     const isBusyGatherOrFish = (() => { try { return fishingManager.isFishing(player.id) || gatheringManager.isGathering(player.id); } catch(e){ return false; }})();
     let input;
     if (player.inputQueue.length > 0) {
-      input = player.inputQueue.shift();
-      // Flight mode transitions & jump are edge-triggered latches, never replayed on idle ticks
-      player.lastInput = { ...input, jump: false, flightMode: undefined };
-      if (input.seq > player.lastProcessedSeq) {
-        player.lastProcessedSeq = input.seq;
+      if (player.inputQueue.length > 1) {
+        const latest = player.inputQueue[player.inputQueue.length - 1];
+        if (latest.seq > player.lastProcessedSeq) player.lastProcessedSeq = latest.seq;
+        input = latest;
+        player.lastInput = { ...latest, jump: false, flightMode: undefined };
+        player.inputQueue.length = 0;
+      } else {
+        input = player.inputQueue.shift();
+        player.lastInput = { ...input, jump: false, flightMode: undefined };
+        if (input.seq > player.lastProcessedSeq) player.lastProcessedSeq = input.seq;
       }
     } else {
       if (now - player.lastActiveAt > 500) {
