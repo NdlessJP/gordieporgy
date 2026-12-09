@@ -546,6 +546,14 @@ function isGatheringBlocked() {
 function isAnyBusyBlocked() {
   return isFishingBlocked() || isGatheringBlocked();
 }
+// Clear stale predicted movement after gather/fish blocks to prevent "moving on own" snap
+function clearPendingMovement() {
+  pendingInputs = [];
+  reconcileOffset.x = 0; reconcileOffset.y = 0; reconcileOffset.z = 0;
+  predicted.vx = 0; predicted.vz = 0; predicted.vy = 0;
+  prevPredicted = { ...predicted };
+  tickAccumulator = 0;
+}
 function toggleInventory() {
   if (!inWorld) return;
   if (isAnyBusyBlocked()) { showCombatError('You cannot open that while busy.'); return; }
@@ -3639,6 +3647,7 @@ fishingSystem = createFishingSystem({
   showCombatError,
   getLocalEntity: () => (localId ? entities.get(localId) : null),
   entities,
+  clearPendingMovement,
 });
 
 gatheringSystem = createGatheringSystem({
@@ -3650,6 +3659,7 @@ gatheringSystem = createGatheringSystem({
   showCombatError,
   getLocalEntity: () => (localId ? entities.get(localId) : null),
   entities,
+  clearPendingMovement,
 });
 
 craftingSystem = createCraftingSystem({

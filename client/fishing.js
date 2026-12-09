@@ -288,10 +288,12 @@ export function createFishingSystem(opts) {
       }
     } else if (msg.state === 'idle') {
       // Cancelled
+      const wasFishing = Boolean(localFishing);
       localFishing = null;
       hideWaiting();
       setOverlayVisible(false);
       stopMinigameLoop();
+      if (wasFishing) { try { if (opts && typeof opts.clearPendingMovement === 'function') opts.clearPendingMovement(); } catch(e){} }
       if (msg.playerId) removeFishingVisual(msg.playerId);
       else {
         // local cancel: remove local visual

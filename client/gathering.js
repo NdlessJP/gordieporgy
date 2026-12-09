@@ -130,10 +130,13 @@ export function createGatheringSystem(opts) {
       if (barLabel) barLabel.textContent = msg.name ? `Gathering ${msg.name}...` : 'Gathering...';
       // Start shake for node
       triggerShake(msg.nodeId);
+      try { if (opts && typeof opts.clearPendingMovement === 'function') opts.clearPendingMovement(); } catch(e){}
     } else if (msg.state === 'idle') {
+      const wasGathering = Boolean(localGathering);
       localGathering = null;
       setBarVisible(false);
       hideShake();
+      if (wasGathering) { try { if (opts && typeof opts.clearPendingMovement === 'function') opts.clearPendingMovement(); } catch(e){} }
       if (msg.reason && msg.reason !== 'completed') {
         if (msg.reason === 'moved') showToast('Gathering cancelled — moved', '#f87171');
         else if (msg.reason === 'damaged') showToast('Gathering interrupted', '#f87171');
@@ -146,6 +149,7 @@ export function createGatheringSystem(opts) {
     localGathering = null;
     setBarVisible(false);
     hideShake();
+    try { if (opts && typeof opts.clearPendingMovement === 'function') opts.clearPendingMovement(); } catch(e){}
     if (msg && msg.nodeId) {
       // Mark depleted for 45s visually until server respawn
       setNodeVisible(msg.nodeId, false);
@@ -401,11 +405,14 @@ export function createGatheringSystem(opts) {
       if (!local) return;
       if (local.dead) { showCombatError('You cannot gather while defeated.'); return; }
       if (isGatheringActive()) {
-        // Cancel
+        // Cancel — optimistic clear so movement unblocks immediately
         try { network.send({ type: MSG.GATHERING_CANCEL }); } catch (e) {}
         localGathering = null;
         setBarVisible(false);
         hideShake();
+        // Clear any queued movement that was blocked (prevents post-cancel drift)
+        try { if (opts && typeof opts.clearPendingMovement === 'function') opts.clearPendingMovement(); } catch(e){}
+        try { if (input && input.clearHeldKeys) input.clearHeldKeys(); } catch(e){}
         showToast('Gathering cancelled');
         return;
       }
@@ -434,9 +441,20 @@ export function createGatheringSystem(opts) {
         showCombatError('That resource is depleted. Try again in a few seconds.');
         return;
       }
-      try {
-        network.send({ type: MSG.GATHERING_START, nodeId: target.id });
-      } catch (e) {}
+      // Optimistic start: block movement immediately to avoid 1-RTT divergence where client moves but server blocks
+      localGathering = {
+        state: 'gathering',
+        nodeId: target.id,
+        startAt: Date.now(),
+        endsAt: Date.now() + GATHERING.GATHER_SECONDS * 1000,
+        progress: 0,
+      };
+      hidePrompt();
+      setBarVisible(true);
+      if (barLabel) barLabel.textContent = target.spec ? `Gathering ${target.spec.name}...` : 'Gathering...';
+      triggerShake(target.id);
+      try { if (opts && typeof opts.clearPendingMovement === 'function') opts.clearPendingMovement(); } catch(e){}
+      try { network.send({ type: MSG.GATHERING_START, nodeId: target.id }); } catch (e) {}
     });
   }
   bindInput();

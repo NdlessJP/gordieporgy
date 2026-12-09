@@ -2038,6 +2038,7 @@ function tick() {
       }
     }
 
+    const isBusyGatherOrFish = (() => { try { return fishingManager.isFishing(player.id) || gatheringManager.isGathering(player.id); } catch(e){ return false; }})();
     let input;
     if (player.inputQueue.length > 0) {
       input = player.inputQueue.shift();
@@ -2058,8 +2059,10 @@ function tick() {
     }
 
     // Block movement while fishing or gathering (F/E to cancel instead)
-    if ((() => { try { return fishingManager.isFishing(player.id) || gatheringManager.isGathering(player.id); } catch(e){ return false; }})()) {
+    // Also zero lastInput so idle replay after gather/fish doesn't replay stale movement (fixes "moving on own" after harvest)
+    if (isBusyGatherOrFish) {
       input.forward = 0; input.right = 0; input.turn = 0; input.jump = false; input.descend = false; input.flightMode = undefined;
+      player.lastInput.forward = 0; player.lastInput.right = 0; player.lastInput.turn = 0; player.lastInput.descend = false; player.lastInput.jump = false; player.lastInput.flightMode = undefined;
     }
     const movable = canEntityMove(player) && !(() => { try { return fishingManager.isFishing(player.id) || gatheringManager.isGathering(player.id); } catch(e){ return false; }})();
     stepPlayerMovement(player.state, input, TICK_DT, worldData, {
