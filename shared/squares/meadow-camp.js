@@ -23,7 +23,7 @@ export default {
   groundPatchColor: null,
   pathColor: '#c9ad7c',
   cliffColor: '#76828a',
-  paths: ['east', 'south'],
+  paths: [],
 
   scenery: {
     exact: [

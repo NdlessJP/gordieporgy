@@ -56,7 +56,7 @@ class TerrainChunk {
     this.dirty=true;
   }
   idx(ix,iz){ return iz*TERRAIN_CFG.verts + ix; }
-  bake(worldBounds){
+  bake(worldBounds, campPlateaus, campTargets){
     const E=WORLD.ELEVATION;
     for(let iz=0; iz<TERRAIN_CFG.verts; iz++){
       for(let ix=0; ix<TERRAIN_CFG.verts; ix++){
@@ -90,6 +90,18 @@ class TerrainChunk {
               const steep = Math.pow(t*t*(3-2*t), 1.85);
               const jag = fbm(wx*0.018, wz*0.018, 2, 2, 0.5, 1)*3 + fbm(wx*0.04, wz*0.04, 2, 2, 0.5, 1)*1.2;
               h += steep * E.borderHeight + t*4 + jag * t * 0.6;
+            }
+          }
+          if(campPlateaus && campTargets){
+            for(let ci=0; ci<campPlateaus.length; ci++){
+              const cp=campPlateaus[ci];
+              const dist=Math.hypot(wx-cp.wx, wz-cp.wz);
+              if(dist < cp.r){
+                const target=campTargets[ci];
+                let blend = dist <= cp.innerR ? 1 : 1 - (dist - cp.innerR)/(cp.r - cp.innerR);
+                blend = blend*blend*(3-2*blend);
+                h = lerp(h, target, blend*0.96);
+              }
             }
           }
         }
@@ -135,22 +147,43 @@ let chunksList=[];
 let bakedBounds=null;
 
 function buildChunks(squares){
-  // determine bounds from squares
+  // determine bounds from squares (support both raw defs with grid and compiled with col/row)
   let minC=Infinity,maxC=-Infinity,minR=Infinity,maxR=-Infinity;
   for(const sq of squares){
-    const c=sq.grid?.col, r=sq.grid?.row;
-    if(Number.isFinite(c)){ minC=Math.min(minC,c); maxC=Math.max(maxC,c); minR=Math.min(minR,r); maxR=Math.max(maxR,r); }
+    const c = sq.grid?.col ?? sq.col;
+    const r = sq.grid?.row ?? sq.row;
+    if(Number.isFinite(c) && Number.isFinite(r)){ minC=Math.min(minC,c); maxC=Math.max(maxC,c); minR=Math.min(minR,r); maxR=Math.max(maxR,r); }
   }
+  if(!Number.isFinite(minC)){ minC=0; maxC=3; minR=0; maxR=3; }
   const halfX = ((maxC-minC+1)*200)/2;
   const halfZ = ((maxR-minR+1)*200)/2;
   bakedBounds={ halfX, halfZ };
   chunksByKey.clear(); chunksList=[];
+  // camp plateaus for flattening
+  const campPlateaus = [];
+  for(const sq of squares){
+    if(sq.type==='camp'){
+      let wx,wz,rad;
+      if(sq.safeZone){ wx=sq.safeZone.worldX; wz=sq.safeZone.worldZ; rad=sq.safeZone.radius; }
+      else if(sq.spawnPoint){ const cx=(sq.grid?.col??sq.col)*200; const cz=(sq.grid?.row??sq.row)*200; wx=cx+(sq.spawnPoint.x||0); wz=cz+(sq.spawnPoint.z||0); rad=sq.safeZoneRadius||24; }
+      else continue;
+      campPlateaus.push({ wx, wz, r:(rad||24)+8, innerR: rad||24 });
+    }
+  }
+  // camp plateaus should be flat, low, readable — not buried in noise valleys
+  let campTargets = null;
+  if(campPlateaus.length && WORLD.ELEVATION?.enabled){
+    campTargets = campPlateaus.map(p=>{
+      // fixed low meadow height with gentle variation, well above deep valleys
+      return 1.4 + fbm(p.wx*0.03, p.wz*0.03, 2, 2, 0.5, 1)*0.4;
+    });
+  }
   for(let r=minR; r<=maxR; r++){
     for(let c=minC; c<=maxC; c++){
       const originX = c*200 - 100;
       const originZ = r*200 - 100;
       const ch=new TerrainChunk(c,r,originX,originZ);
-      ch.bake(bakedBounds);
+      ch.bake(bakedBounds, campPlateaus, campTargets);
       const key=`${c},${r}`;
       chunksByKey.set(key,ch);
       chunksList.push(ch);
