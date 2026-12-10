@@ -647,6 +647,7 @@ function createEffectContext(now) {
 // ---------- Serialization (Static metadata sent ONCE on join; snapshots stay compact) ----------
 
 function serializePlayerMeta(player) {
+  const eq = player?.inventory?.equipment || null;
   return {
     id: player.id,
     name: player.name,
@@ -654,6 +655,12 @@ function serializePlayerMeta(player) {
     classId: player.classId,
     appearance: player.appearance,
     weaponQuality: getEquippedWeaponQuality(player),
+    equipment: eq
+      ? {
+          chest: eq.chest ? { itemId: eq.chest.itemId } : null,
+          boots: eq.boots ? { itemId: eq.boots.itemId } : null,
+        }
+      : null,
     hp: Math.round(player.hp),
     maxHp: player.maxHp,
     mp: Math.round(player.mp),
@@ -711,6 +718,21 @@ function broadcastWeaponTint(player, weaponQuality) {
     kind: 'weapon_tint',
     playerId: player.id,
     weaponQuality: weaponQuality || null,
+  });
+}
+
+function broadcastEquipment(player) {
+  const eq = player?.inventory?.equipment || null;
+  broadcastJson({
+    type: MSG.COMBAT_EVENT,
+    kind: 'equipment',
+    playerId: player.id,
+    equipment: eq
+      ? {
+          chest: eq.chest ? { itemId: eq.chest.itemId } : null,
+          boots: eq.boots ? { itemId: eq.boots.itemId } : null,
+        }
+      : null,
   });
 }
 
@@ -1770,6 +1792,9 @@ wss.on('connection', (ws) => {
       if (res.weaponChanged) {
         broadcastWeaponTint(joinedPlayer, res.weaponQuality);
       }
+      if (res.item.slot === 'chest' || res.item.slot === 'boots') {
+        broadcastEquipment(joinedPlayer);
+      }
       return;
     }
 
@@ -1791,6 +1816,9 @@ wss.on('connection', (ws) => {
       ]);
       if (res.weaponChanged) {
         broadcastWeaponTint(joinedPlayer, null);
+      }
+      if (msg.slot === 'chest' || msg.slot === 'boots') {
+        broadcastEquipment(joinedPlayer);
       }
       return;
     }

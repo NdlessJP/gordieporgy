@@ -16,6 +16,7 @@ import { getGroundHeight } from '../shared/world.js';
 import {
   BODY_BUILDS,
   DEFAULT_CLASS_ID,
+  getItemSpec,
   HAIR_COLORS,
   HAIR_STYLES,
   ITEM_QUALITIES,
@@ -117,6 +118,14 @@ const GEO = {
   arm: new THREE.BoxGeometry(0.21, 0.52, 0.21),
   cuff: new THREE.BoxGeometry(0.23, 0.09, 0.23),
   hand: new THREE.BoxGeometry(0.19, 0.16, 0.19),
+  // Underwear base — briefs & undershirt
+  briefs: new THREE.BoxGeometry(0.68, 0.28, 0.42),
+  briefBand: new THREE.BoxGeometry(0.70, 0.06, 0.44),
+  undershirt: new THREE.BoxGeometry(0.62, 0.22, 0.38),
+  // Armor overlays shown only when equipped
+  chestPlate: new THREE.BoxGeometry(0.72, 0.78, 0.46),
+  chestTrim: new THREE.BoxGeometry(0.74, 0.14, 0.48),
+  bootArmor: new THREE.BoxGeometry(0.30, 0.22, 0.36),
 
   // Head & face
   head: new THREE.BoxGeometry(0.54, 0.52, 0.5),
@@ -1174,6 +1183,7 @@ function buildClassWeapon(weaponId, leftArm, rightArm, bodyRoot, tunicMat, trimM
  *   - weapon: override weapon id ('sword_shield' | 'bow' | 'mace' | 'greatsword' | 'war_scythe' | 'wizard_staff' | 'warlock_staff')
  *   - capeColor: hex string — adds a flowing team-colored cape with gold clasps
  *   - hidePack: boolean (defaults true when capeColor is set so cape sits cleanly)
+ *   - showArmor: boolean — when true, base is underwear (bare skin + briefs); armor overlays show only when equipped (player preview). Defaults false for NPCs so they stay clothed.
  */
 export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID, options = {}) {
   const appearance = normalizeAppearance(rawAppearance);
@@ -1204,7 +1214,11 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
   const hairMat = flatMat(hairSpec.hex, { roughness: 0.88 });
   const tunicMat = flatMat(outfitSpec.hex);
   const trimMat = flatMat(outfitSpec.trim);
-  const ownedMaterials = [skinMat, skinShadeMat, hairMat, tunicMat, trimMat];
+  // Underwear fabrics use outfit color as accent so customization still reads
+  const briefMat = flatMat('#f3ece2', { roughness: 0.9 });
+  const briefBandMat = flatMat(outfitSpec.hex, { roughness: 0.8 });
+  const showArmor = options.showArmor === true;
+  const ownedMaterials = [skinMat, skinShadeMat, hairMat, tunicMat, trimMat, briefMat, briefBandMat];
 
   const group = new THREE.Group();
 
@@ -1217,56 +1231,129 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
   bodyRoot.scale.set(totalScaleX, totalScaleY, totalScaleZ);
   group.add(bodyRoot);
 
-  // Legs pivoted at hip (y = 0.68)
+  // Legs pivoted at hip (y = 0.68) — underwear mode = bare skin + briefs; clothed = pants
+  const bootArmors = [];
   const makeLeg = (sideX) => {
     const pivot = new THREE.Group();
     pivot.position.set(sideX, 0.68, 0);
-
-    const leg = new THREE.Mesh(GEO.leg, SHARED_MAT.pants);
+    const legMat = showArmor ? skinMat : SHARED_MAT.pants;
+    const leg = new THREE.Mesh(GEO.leg, legMat);
     leg.position.y = -0.28;
     leg.castShadow = true;
     pivot.add(leg);
-
-    const boot = new THREE.Mesh(GEO.boot, SHARED_MAT.boot);
+    const bootMat = showArmor ? skinMat : SHARED_MAT.boot;
+    const boot = new THREE.Mesh(GEO.boot, bootMat);
     boot.position.set(0, -0.59, -0.03);
     boot.castShadow = true;
     pivot.add(boot);
-
+    // Boot armor overlay (hidden until boots equipped)
+    const bootArmorGeo = GEO.bootArmor;
+    const bootArmorMat = flatMat('#9aa3af', { roughness: 0.45, metalness: 0.35 });
+    ownedMaterials.push(bootArmorMat);
+    const bootArmor = new THREE.Mesh(bootArmorGeo, bootArmorMat);
+    bootArmor.position.set(0, -0.58, 0.02);
+    bootArmor.castShadow = true;
+    bootArmor.visible = false;
+    bootArmor.userData.isBootArmor = true;
+    bootArmors.push({ mesh: bootArmor, mat: bootArmorMat, baseColor: new THREE.Color('#9aa3af') });
+    pivot.add(bootArmor);
     return pivot;
   };
   const leftLeg = makeLeg(-0.17);
   const rightLeg = makeLeg(0.17);
   bodyRoot.add(leftLeg, rightLeg);
 
-  // Torso, collar, belt, pauldrons, backpack (+Z)
-  const torso = new THREE.Mesh(GEO.torso, tunicMat);
+  // Torso — underwear mode = bare skin; clothed = tunic
+  const torsoMat = showArmor ? skinMat : tunicMat;
+  const torso = new THREE.Mesh(GEO.torso, torsoMat);
   torso.position.y = 1.04;
   torso.castShadow = true;
   torso.receiveShadow = true;
+  torso.userData.isBaseTorso = true;
   bodyRoot.add(torso);
 
+  // Underwear briefs — only in showArmor mode
+  let briefsMesh = null;
+  let briefBandMesh = null;
+  let undershirtMesh = null;
+  if (showArmor) {
+    briefsMesh = new THREE.Mesh(GEO.briefs, briefMat);
+    briefsMesh.position.y = 0.78;
+    briefsMesh.castShadow = true;
+    bodyRoot.add(briefsMesh);
+    briefBandMesh = new THREE.Mesh(GEO.briefBand, briefBandMat);
+    briefBandMesh.position.y = 0.90;
+    bodyRoot.add(briefBandMesh);
+    undershirtMesh = new THREE.Mesh(GEO.undershirt, briefMat);
+    undershirtMesh.position.y = 1.06;
+    undershirtMesh.castShadow = true;
+    bodyRoot.add(undershirtMesh);
+  }
+
+  // Collar / belt / pauldrons — hide in underwear mode (armor will provide them)
   const collar = new THREE.Mesh(GEO.collar, trimMat);
   collar.position.y = 1.38;
+  collar.visible = !showArmor;
+  collar.userData.isClothCollar = true;
   bodyRoot.add(collar);
 
   const belt = new THREE.Mesh(GEO.belt, SHARED_MAT.belt);
   belt.position.y = 0.78;
+  belt.visible = !showArmor;
+  belt.userData.isClothBelt = true;
   bodyRoot.add(belt);
 
   const buckle = new THREE.Mesh(GEO.buckle, SHARED_MAT.buckle);
   buckle.position.set(0, 0.78, -0.22);
+  buckle.visible = !showArmor;
   bodyRoot.add(buckle);
 
   const leftPauldron = new THREE.Mesh(GEO.pauldron, trimMat);
   leftPauldron.position.set(-0.4, 1.32, 0);
   leftPauldron.rotation.z = 0.18;
   leftPauldron.castShadow = true;
+  leftPauldron.visible = !showArmor;
+  bodyRoot.add(leftPauldron);
 
   const rightPauldron = new THREE.Mesh(GEO.pauldron, trimMat);
   rightPauldron.position.set(0.4, 1.32, 0);
   rightPauldron.rotation.z = -0.18;
   rightPauldron.castShadow = true;
-  bodyRoot.add(leftPauldron, rightPauldron);
+  rightPauldron.visible = !showArmor;
+  bodyRoot.add(rightPauldron);
+
+  // Chest armor overlay — hidden until chest equipped
+  const chestArmorMat = flatMat('#9aa3af', { roughness: 0.42, metalness: 0.42 });
+  const chestTrimMat = flatMat('#d1d5db', { roughness: 0.45, metalness: 0.25 });
+  ownedMaterials.push(chestArmorMat, chestTrimMat);
+  const chestArmorGroup = new THREE.Group();
+  chestArmorGroup.visible = false;
+  chestArmorGroup.userData.isChestArmor = true;
+  const chestPlate = new THREE.Mesh(GEO.chestPlate, chestArmorMat);
+  chestPlate.position.y = 1.04;
+  chestPlate.castShadow = true;
+  chestPlate.receiveShadow = true;
+  chestArmorGroup.add(chestPlate);
+  const chestTrim = new THREE.Mesh(GEO.chestTrim, chestTrimMat);
+  chestTrim.position.y = 1.36;
+  chestArmorGroup.add(chestTrim);
+  const armorPauldronL = new THREE.Mesh(GEO.pauldron, chestTrimMat);
+  armorPauldronL.position.set(-0.42, 1.33, 0);
+  armorPauldronL.rotation.z = 0.18;
+  armorPauldronL.castShadow = true;
+  chestArmorGroup.add(armorPauldronL);
+  const armorPauldronR = new THREE.Mesh(GEO.pauldron, chestTrimMat);
+  armorPauldronR.position.set(0.42, 1.33, 0);
+  armorPauldronR.rotation.z = -0.18;
+  armorPauldronR.castShadow = true;
+  chestArmorGroup.add(armorPauldronR);
+  const armorBelt = new THREE.Mesh(GEO.belt, chestArmorMat);
+  armorBelt.position.y = 0.78;
+  chestArmorGroup.add(armorBelt);
+  const armorBuckle = new THREE.Mesh(GEO.buckle, SHARED_MAT.buckle);
+  armorBuckle.position.set(0, 0.78, -0.24);
+  chestArmorGroup.add(armorBuckle);
+  bodyRoot.add(chestArmorGroup);
 
   if (!hidePack) {
     const pack = new THREE.Mesh(GEO.pack, SHARED_MAT.pack);
@@ -1329,25 +1416,24 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
     bodyRoot.add(capePivot);
   }
 
-  // Arms pivoted at shoulder (y = 1.28)
+  // Arms pivoted at shoulder (y = 1.28) — bare skin in underwear mode
   const makeArm = (sideX) => {
     const pivot = new THREE.Group();
     pivot.position.set(sideX, 1.28, 0);
-
-    const sleeve = new THREE.Mesh(GEO.arm, tunicMat);
+    const sleeveMat = showArmor ? skinMat : tunicMat;
+    const sleeve = new THREE.Mesh(GEO.arm, sleeveMat);
     sleeve.position.y = -0.25;
     sleeve.castShadow = true;
+    sleeve.userData.isBaseSleeve = true;
     pivot.add(sleeve);
-
     const cuff = new THREE.Mesh(GEO.cuff, trimMat);
     cuff.position.y = -0.45;
+    cuff.visible = !showArmor;
     pivot.add(cuff);
-
     const hand = new THREE.Mesh(GEO.hand, skinMat);
     hand.position.y = -0.56;
     hand.castShadow = true;
     pivot.add(hand);
-
     return pivot;
   };
   const leftArm = makeArm(-0.44);
@@ -1447,6 +1533,12 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
     capePivot,
     leftWingPivot: wingPivots ? wingPivots.leftWingPivot : null,
     rightWingPivot: wingPivots ? wingPivots.rightWingPivot : null,
+    chestArmorGroup,
+    briefsMesh,
+    briefBandMesh,
+    undershirtMesh,
+    torso,
+    bootArmors,
     headTopY,
     shadowScale: Math.max(0.8, Math.min(1.65, Math.max(totalScaleX, totalScaleZ))),
     walkPhase: Math.random() * Math.PI * 2,
@@ -1454,6 +1546,9 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
     weaponParts,
     weaponQuality: null,
     ownedMaterials,
+    showArmor,
+    chestArmorMat,
+    chestTrimMat,
   };
 
   if (options.weaponQuality) {
@@ -1516,6 +1611,44 @@ export function setCharacterWeaponTint(characterMesh, qualityId = null) {
     part.tintMat.needsUpdate = true;
     part.mesh.material = part.tintMat;
   }
+}
+
+/**
+ * Show/hide and tint armor overlays based on equipped items.
+ * Chest and boots are the first visual slots; others can be added similarly.
+ */
+export function setCharacterEquipment(characterMesh, equipment = {}) {
+  const rig = characterMesh?.userData?.rig;
+  if (!rig || !rig.showArmor) return;
+  const applySlot = (slotName, groupOrList, matKey) => {
+    const entry = equipment ? equipment[slotName] : null;
+    const hasItem = Boolean(entry && entry.itemId);
+    const spec = hasItem ? getItemSpec(entry.itemId) : null;
+    const qualitySpec = spec ? ITEM_QUALITIES[spec.quality] : null;
+    const visible = hasItem;
+    if (Array.isArray(groupOrList)) {
+      for (const ba of groupOrList) {
+        ba.mesh.visible = visible;
+        if (visible && qualitySpec) {
+          _tintColor.set(qualitySpec.color);
+          ba.mat.color.copy(ba.baseColor).lerp(_tintColor, 0.55);
+          ba.mat.needsUpdate = true;
+        } else if (ba.mesh.visible === false) {
+          ba.mat.color.copy(ba.baseColor);
+        }
+      }
+    } else if (groupOrList) {
+      groupOrList.visible = visible;
+      if (visible && qualitySpec && rig[matKey]) {
+        _tintColor.set(qualitySpec.color);
+        const baseA = new THREE.Color('#9aa3af');
+        rig.chestArmorMat.color.copy(baseA).lerp(_tintColor, 0.45);
+        if (rig.chestTrimMat) rig.chestTrimMat.color.copy(new THREE.Color('#d1d5db')).lerp(_tintColor, 0.30);
+      }
+    }
+  };
+  applySlot('chest', rig.chestArmorGroup, 'chestArmorMat');
+  applySlot('boots', rig.bootArmors, null);
 }
 
 /**
@@ -1765,8 +1898,9 @@ export function createNameTagSprite(name, teamId, isLocal = false) {
  * with a grounded drop shadow, optional local team-colored indicator ring, and
  * team-colored floating name tag.
  */
-export function createCharacter({ id, name, appearance, classId, team, weaponQuality = null, isLocal = false }) {
-  const mesh = createCharacterMesh(appearance, classId, { weaponQuality });
+export function createCharacter({ id, name, appearance, classId, team, weaponQuality = null, isLocal = false, equipment = null }) {
+  const mesh = createCharacterMesh(appearance, classId, { weaponQuality, showArmor: true });
+  if (equipment) setCharacterEquipment(mesh, equipment);
   const { rig } = mesh.userData;
   const teamId = team || rig.teamId;
   const teamSpec = getTeamSpec(teamId);
@@ -1989,6 +2123,10 @@ export function createCharacter({ id, name, appearance, classId, team, weaponQua
 
     setWeaponTint(qualityId = null) {
       setCharacterWeaponTint(mesh, qualityId);
+    },
+
+    setEquipment(equipment) {
+      setCharacterEquipment(mesh, equipment);
     },
 
     updateAnimation(dt, horizSpeed, jumpHeight, timeSec, isDead = false) {

@@ -1785,6 +1785,7 @@ function addPlayerEntity(data, isLocal) {
     classId,
     team: teamId,
     weaponQuality: data.weaponQuality || null,
+    equipment: data.equipment || null,
     isLocal,
   });
   const spawnWorldY = WORLD.ELEVATION && WORLD.ELEVATION.enabled ? getGroundHeight(data.x, data.z) + Math.max(0, data.y || 0) : (data.y || 0);
@@ -3375,6 +3376,14 @@ const network = createNetworkClient({
       return;
     }
 
+    if (evt.kind === 'equipment') {
+      const targetEnt = entities.get(evt.playerId);
+      if (targetEnt && targetEnt.character) {
+        targetEnt.character.setEquipment(evt.equipment || null);
+      }
+      return;
+    }
+
     if (evt.kind === 'ability') {
       const caster = entities.get(evt.casterId);
       if (caster) {
@@ -3550,13 +3559,16 @@ const network = createNetworkClient({
       hudGold.innerHTML = `<span class="gold-dot"></span>${questState.gold}g`;
     }
 
-    // Keep local player's 3D weapon tint in sync with equipped weapon quality
+    // Keep local player's 3D weapon tint + armor overlays in sync with equipment
     const localEnt = localId ? entities.get(localId) : null;
     if (localEnt && localEnt.character && msg.equipment) {
       const wId = msg.equipment.weapon?.itemId || null;
       const wSpec = wId ? getItemSpec(wId) : null;
       localEnt.character.setWeaponTint(wSpec ? wSpec.quality : null);
+      localEnt.character.setEquipment(msg.equipment);
     }
+    // Also update character preview if visible (so equipping shows armor on pedestal)
+    try { if (preview && msg.equipment) preview.setPreviewEquipment(msg.equipment); } catch {}
 
     if (Array.isArray(msg.events)) {
       for (const ev of msg.events) {

@@ -23,6 +23,7 @@ import {
   createCharacterMesh,
   createNameTagSprite,
   disposeCharacterMesh,
+  setCharacterEquipment,
 } from './character.js';
 
 const STAGE_X = 0;
@@ -199,7 +200,7 @@ export function createCharacterPreview(world, dragTarget, panelElement, teamLayo
         outfit: 0,
         build: 0,
       };
-      const mesh = createCharacterMesh(firstOptionAppearance, firstClassId);
+      const mesh = createCharacterMesh(firstOptionAppearance, firstClassId, { showArmor: true });
       // Avoid redundant PCFSoftShadowMap draw calls on the lineup figures;
       // each figure already has a crisp grounded contact shadow disc on its stone pad.
       mesh.traverse((obj) => {
@@ -323,6 +324,7 @@ export function createCharacterPreview(world, dragTarget, panelElement, teamLayo
   let currentTeamId = 'dawnsworn';
   let currentClassId = DEFAULT_CLASS_ID;
   let currentHeadTopY = 2.0;
+  let previewPendingEquipment = null;
 
   // Rotation & drag-to-spin state (character screen only)
   let yaw = INITIAL_YAW;
@@ -355,12 +357,15 @@ export function createCharacterPreview(world, dragTarget, panelElement, teamLayo
       currentMesh = null;
     }
 
-    currentMesh = createCharacterMesh(appearance, currentClassId);
+    currentMesh = createCharacterMesh(appearance, currentClassId, { showArmor: true });
     const { rig } = currentMesh.userData;
     currentHeadTopY = rig.headTopY;
     shadowDisc.scale.setScalar(rig.shadowScale);
     pedRingMat.color.set(rig.teamColor);
     turntable.add(currentMesh);
+    if (previewPendingEquipment) {
+      try { setPreviewEquipment(previewPendingEquipment); } catch {}
+    }
 
     if (rig.teamId !== currentTeamId || !currentNameTag) {
       rebuildNameTag(currentNameText, rig.teamId);
@@ -373,6 +378,12 @@ export function createCharacterPreview(world, dragTarget, panelElement, teamLayo
     const clean = (name || '').trim() || 'Adventurer';
     if (clean === currentNameText && currentNameTag) return;
     rebuildNameTag(clean, currentTeamId);
+  }
+
+  function setPreviewEquipment(equipment) {
+    previewPendingEquipment = equipment || null;
+    if (!currentMesh) return;
+    setCharacterEquipment(currentMesh, equipment);
   }
 
   // Pointer drag handlers attached to the open 3D canvas (only active in `'character'` mode)
@@ -603,6 +614,7 @@ export function createCharacterPreview(world, dragTarget, panelElement, teamLayo
     setAppearance,
     setName,
     setMode,
+    setPreviewEquipment,
     refreshLayout,
     getMode() {
       return mode;
