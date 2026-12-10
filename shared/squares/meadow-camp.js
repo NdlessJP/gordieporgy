@@ -25,6 +25,13 @@ export default {
   cliffColor: '#76828a',
   paths: [],
 
+  // POI clearings so scatter respects them
+  clearings: [
+    { x: -62, z: -62, r: 14 }, // Lilypond Hollow
+    { x: 62, z: -62, r: 13 }, // Sunstone Ruin
+    { x: -48, z: 52, r: 12 }, // Petalfair Clearing
+  ],
+
   scenery: {
     exact: [
       // --- Core camp: 4 tents around the clearing ---
@@ -60,6 +67,36 @@ export default {
       // Light lived-in touches — single hay + wood cluster south side only
       { kind: 'hay_bale', x: -9.2, z: 14.2, rot: 0.35, scale: 0.95 },
       { kind: 'wood_stack', x: -14.5, z: 12.5, rot: 0.7, scale: 0.9 },
+
+      // --- POI 1: Lilypond Hollow (south-west, fishing + gathering) ---
+      { kind: 'pond', x: -62, z: -62, radius: 10 },
+      { kind: 'dock', x: -62, z: -52, rot: 0.1 },
+      { kind: 'reeds', x: -54, z: -66, rot: 0.3, scale: 1.1 },
+      { kind: 'reeds', x: -70, z: -58, rot: -0.4, scale: 0.95 },
+      { kind: 'fishing_spot', x: -62, z: -62 },
+      { kind: 'fishing_spot', x: -56, z: -66 },
+      { kind: 'bush', x: -52, z: -52, scale: 0.9 },
+      { kind: 'flower', x: -70, z: -68, scale: 1.1 },
+
+      // --- POI 2: Sunstone Ruin (south-east, old watchtower foundation) ---
+      { kind: 'ruin_floor', x: 62, z: -62, radius: 13 },
+      { kind: 'ruin_pillar', x: 56, z: -68, rot: 0.2 },
+      { kind: 'ruin_pillar', x: 68, z: -56, rot: -0.15 },
+      { kind: 'ruin_wall', x: 62, z: -70, rot: 1.1 },
+      { kind: 'ruin_arch', x: 62, z: -54, rot: 0 },
+      { kind: 'boulder', x: 54, z: -62, rot: 0.4, scale: 0.9 },
+      { kind: 'crate', x: 66, z: -65, rot: -0.6, style: 'tidy' },
+
+      // --- POI 3: Petalfair Clearing (north-west, herbalist + overlook) ---
+      { kind: 'clearing_pad', x: -48, z: 52, radius: 9 },
+      { kind: 'field_stones', x: -48, z: 52, scale: 1.2 },
+      { kind: 'tall_grass', x: -44, z: 48, scale: 1.15 },
+      { kind: 'tall_grass', x: -52, z: 56, scale: 1.05 },
+      { kind: 'flower', x: -48, z: 46, scale: 1.2 },
+      { kind: 'flower', x: -54, z: 50, scale: 1.1 },
+      { kind: 'bush', x: -40, z: 54, scale: 0.95 },
+      { kind: 'rock', x: -56, z: 60, scale: 1.0 },
+      { kind: 'lantern', x: -48, z: 44 },
 
       // --- Gathering nodes (rebalanced to clearings, away from enemy camps) ---
       { kind: 'oak_tree', x: -58, z: 8, rot: 0.2 },
