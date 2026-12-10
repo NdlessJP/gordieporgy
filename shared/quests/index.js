@@ -11,10 +11,12 @@
 import { MONSTER_TYPES, QUEST_OBJECTIVE_TYPES } from '../constants.js';
 import marenHoltQuests from './maren-holt.js';
 import brinFennickQuests from './brin-fennick.js';
+import mireFisherQuests from './mire-fisher.js';
 
 export const ALL_QUESTS = [
   ...marenHoltQuests,
   ...brinFennickQuests,
+  ...mireFisherQuests,
 ];
 
 export const QUESTS_BY_ID = new Map(ALL_QUESTS.map((q) => [q.id, q]));

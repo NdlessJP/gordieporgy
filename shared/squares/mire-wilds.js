@@ -20,8 +20,11 @@ export default {
   cliffColor: '#353d33',
   paths: ['south', 'west', 'north'],
 
-  // Keep the crossroads clearing & SE scout campfire open
-  clearings: [{ x: 0, z: 0, r: 17 }],
+  // Keep the crossroads clearing & SE scout campfire open + fishing outpost
+  clearings: [
+    { x: 0, z: 0, r: 17 },
+    { x: 24, z: -38, r: 15 }, // Mire Fishing Outpost
+  ],
 
   scenery: {
     exact: [
@@ -44,8 +47,23 @@ export default {
       { kind: 'murky_pool', x: -58, z: -58, radius: 11 },
       { kind: 'murky_pool', x: -32, z: 62, radius: 9.5 },
 
-      // Fishing spot — faint blue pulsing ring 3u beside murky pool
+      // --- Mire Fishing Outpost (north-east pool, mirrors Lakeside hut) ---
+      { kind: 'fisher_hut', x: 24, z: -34, rot: -0.6, scale: 1.05 },
+      { kind: 'dock', x: 34, z: -42, rot: Math.PI / 2, scale: 1.0 },
+      { kind: 'fishing_boat', x: 38, z: -32, rot: -0.8, scale: 1.0 },
+      { kind: 'fishing_boat', x: 18, z: -48, rot: 0.9, scale: 0.95 },
+      { kind: 'drying_rack', x: 30, z: -30, rot: -0.4, scale: 1.0 },
+      { kind: 'barrel_stack', x: 18, z: -36, rot: 0.3, scale: 1.0 },
+      { kind: 'crate', x: 20, z: -32, rot: -0.3, style: 'rough', scale: 0.95 },
+      { kind: 'wood_stack', x: 28, z: -46, rot: 0.5, scale: 0.9 },
+      { kind: 'brazier', x: 24, z: -30 },
+      { kind: 'field_stones', x: 16, z: -42, scale: 1.0 },
+      { kind: 'tall_grass', x: 30, z: -50, scale: 1.1 },
+
+      // Fishing spots — 2 around the big pool
       { kind: 'fishing_spot', x: 22, z: -42, rot: 0 },
+      { kind: 'fishing_spot', x: 42, z: -22, rot: 0 },
+      { kind: 'fishing_spot', x: 58, z: -42, rot: 0 },
 
       // --- Gathering nodes (Timbering & Mining) ---
       { kind: 'oak_tree', x: -40, z: 40, rot: 0.2 },
@@ -64,7 +82,7 @@ export default {
     ],
   },
 
-  // Outpost scout mirroring Trailkeeper Elowen by 180° rotation
+  // Outpost scout + mire fisher (180° mirror of Elowen + Brin)
   npcs: [
     {
       id: 'nyreth',
@@ -80,6 +98,21 @@ export default {
         'Tread softly in the bog, kin. No safe ward shelters this fire — keep your blade loose.',
       hostileLine:
         'Wandering into my mire alone, Dawnsworn? Run back to your sunny shore while you can.',
+    },
+    {
+      id: 'varn_slack',
+      name: 'Varn Slack',
+      title: 'Mire Fisher',
+      team: 'duskborn',
+      appearance: { race: 'goblin', skin: 2, hairStyle: 2, hairColor: 1, outfit: 3, build: 1 },
+      weapon: 'bow',
+      x: 24,
+      z: -30,
+      yaw: 2.9,
+      greeting:
+        'Keep your feet dry and your line tight, traveler. My nets need clearing and the beetles need chasing.',
+      hostileLine:
+        'You have no business at my mire, Dawnsworn. Wade back to your clear waters.',
     },
   ],
 
