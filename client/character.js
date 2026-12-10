@@ -124,9 +124,8 @@ const GEO = {
   briefs: new THREE.BoxGeometry(0.68, 0.28, 0.42),
   briefBand: new THREE.BoxGeometry(0.70, 0.06, 0.44),
   undershirt: new THREE.BoxGeometry(0.62, 0.22, 0.38),
-  // Gender distinct chest/hip — female breast shape vs male broad chest/jaw
-  breast: new THREE.SphereGeometry(0.15, 8, 7),
-  pec: new THREE.BoxGeometry(0.24, 0.14, 0.07),
+  // Gender distinct chest/hip — low-poly box breasts for female, no chest bulk for male; jaw variants
+  breast: new THREE.BoxGeometry(0.22, 0.16, 0.10),
   maleJaw: new THREE.BoxGeometry(0.38, 0.13, 0.34),
   femaleJaw: new THREE.BoxGeometry(0.32, 0.10, 0.30),
   // Armor overlays shown only when equipped
@@ -1291,23 +1290,14 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
   }
   bodyRoot.add(torso);
 
-  // Gender chest distinction — female breast shape vs male broad pectorals
+  // Gender chest distinction — low-poly box breasts for female only (male has no pec bulk)
   const chestDetailMat = torsoMat;
   if (isFemale) {
     for (const sign of [-1, 1]) {
       const breast = new THREE.Mesh(GEO.breast, chestDetailMat);
       breast.position.set(sign * 0.15, 1.14, -0.24);
-      // Slightly squashed sphere for natural breast shape
-      breast.scale.set(0.92, 0.74, 0.62);
       breast.castShadow = true;
       bodyRoot.add(breast);
-    }
-  } else {
-    for (const sign of [-1, 1]) {
-      const pec = new THREE.Mesh(GEO.pec, chestDetailMat);
-      pec.position.set(sign * 0.13, 1.18, -0.24);
-      pec.castShadow = true;
-      bodyRoot.add(pec);
     }
   }
 
