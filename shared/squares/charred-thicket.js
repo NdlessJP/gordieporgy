@@ -61,8 +61,8 @@ export default {
 
   // 3 low-level bog-wing groups (Lv. 1–3) — exact 180° rotational mirror (-x, -z) of Cloverbrook
   monsterGroups: [
-    { id: 'ct_slimes', type: 'bog_slime', count: 3, x: -40, z: 40, spread: 7.5 },
-    { id: 'ct_beetles', type: 'mire_beetle', count: 3, x: -42, z: -36, spread: 7.5 },
-    { id: 'ct_wisps', type: 'mire_wisp', count: 3, x: 24, z: 56, spread: 8 },
+    { id: 'ct_slimes', type: 'bog_slime', count: 3, x: -40, z: 40, spread: 14 },
+    { id: 'ct_beetles', type: 'mire_beetle', count: 3, x: -42, z: -36, spread: 14 },
+    { id: 'ct_wisps', type: 'mire_wisp', count: 3, x: 24, z: 56, spread: 15 },
   ],
 };

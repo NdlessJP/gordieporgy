@@ -60,8 +60,8 @@ export default {
 
   // 3 low-level starter groups (Lv. 1–3) — exact 180° rotational mirror (-x, -z) of Sunlit Glade
   monsterGroups: [
-    { id: 'as_slimes', type: 'cinder_slime', count: 3, x: 42, z: 36, spread: 7.5 },
-    { id: 'as_beetles', type: 'slag_beetle', count: 3, x: -42, z: -38, spread: 7.5 },
-    { id: 'as_crawlers', type: 'ash_crawler', count: 3, x: 28, z: -42, spread: 8 },
+    { id: 'as_slimes', type: 'cinder_slime', count: 3, x: 42, z: 36, spread: 14 },
+    { id: 'as_beetles', type: 'slag_beetle', count: 3, x: -42, z: -38, spread: 14 },
+    { id: 'as_crawlers', type: 'ash_crawler', count: 3, x: 28, z: -42, spread: 15 },
   ],
 };

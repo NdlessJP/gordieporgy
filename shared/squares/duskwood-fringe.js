@@ -60,8 +60,8 @@ export default {
 
   // 3 mid-starter groups (Lv. 3–4) — exact 180° rotational mirror (-x, -z) of Whispering Pines
   monsterGroups: [
-    { id: 'df_crawlers', type: 'ash_crawler', count: 3, x: 44, z: -38, spread: 8 },
-    { id: 'df_sentries_s', type: 'bone_sentry', count: 3, x: -40, z: 38, spread: 8 },
-    { id: 'df_sentries_n', type: 'bone_sentry', count: 3, x: -46, z: -40, spread: 8 },
+    { id: 'df_crawlers', type: 'ash_crawler', count: 3, x: 44, z: -38, spread: 15 },
+    { id: 'df_sentries_s', type: 'bone_sentry', count: 3, x: -40, z: 38, spread: 15 },
+    { id: 'df_sentries_n', type: 'bone_sentry', count: 3, x: -46, z: -40, spread: 15 },
   ],
 };

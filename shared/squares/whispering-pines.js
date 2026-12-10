@@ -60,8 +60,8 @@ export default {
 
   // 3 mid-starter groups (Lv. 3–4), 180° rotated in Duskwood Fringe [1, 3]
   monsterGroups: [
-    { id: 'wp_crawlers', type: 'fern_crawler', count: 3, x: -44, z: 38, spread: 8 },
-    { id: 'wp_wolves_n', type: 'bramble_wolf', count: 3, x: 40, z: -38, spread: 8 },
-    { id: 'wp_wolves_s', type: 'bramble_wolf', count: 3, x: 46, z: 40, spread: 8 },
+    { id: 'wp_crawlers', type: 'fern_crawler', count: 3, x: -44, z: 38, spread: 15 },
+    { id: 'wp_wolves_n', type: 'bramble_wolf', count: 3, x: 40, z: -38, spread: 15 },
+    { id: 'wp_wolves_s', type: 'bramble_wolf', count: 3, x: 46, z: 40, spread: 15 },
   ],
 };

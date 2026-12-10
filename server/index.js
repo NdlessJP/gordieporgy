@@ -318,10 +318,12 @@ function initMonsters() {
     const tpl = MONSTER_TYPES[group.type];
     if (!tpl) continue;
     for (let i = 0; i < group.count; i++) {
-      const angle = (i / Math.max(1, group.count)) * Math.PI * 2 + 0.4;
-      const dist = group.count === 1 ? 0 : group.spread * 0.72;
-      const homeX = group.worldX + Math.cos(angle) * dist;
-      const homeZ = group.worldZ + Math.sin(angle) * dist;
+      // Space out evenly but jitter within the spread so packs don't look stamped
+      const baseAngle = (i / Math.max(1, group.count)) * Math.PI * 2 + 0.4;
+      const angle = baseAngle + (Math.random() - 0.5) * 0.9;
+      const radius = group.count === 1 ? 0 : group.spread * (0.45 + Math.random() * 0.55);
+      const homeX = group.worldX + Math.cos(angle) * radius;
+      const homeZ = group.worldZ + Math.sin(angle) * radius;
       const id = `m${seq++}`;
 
       const rec = {
@@ -1384,7 +1386,7 @@ function tickMonsters(dt, now, effCtx) {
       m.wanderWait -= dt;
       if (m.wanderWait <= 0) {
         const angle = Math.random() * Math.PI * 2;
-        const radius = 1.2 + Math.random() * 5.0;
+        const radius = 2.0 + Math.random() * 9.0;
         const wx = m.campX + Math.cos(angle) * radius;
         const wz = m.campZ + Math.sin(angle) * radius;
         if (!isInSafeZone(wx, wz, null, worldData)) {

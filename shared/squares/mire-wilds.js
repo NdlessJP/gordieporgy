@@ -85,8 +85,8 @@ export default {
 
   // 3 wild bog groups (Lv. 1–3) — exact 180° rotational mirror (-x, -z) of Lakeside Wilds
   monsterGroups: [
-    { id: 'mire_slimes', type: 'bog_slime', count: 3, x: 38, z: 32, spread: 7.5 },
-    { id: 'mire_beetles', type: 'mire_beetle', count: 3, x: -40, z: 34, spread: 7.5 },
-    { id: 'mire_wisps', type: 'mire_wisp', count: 3, x: -36, z: -36, spread: 8 },
+    { id: 'mire_slimes', type: 'bog_slime', count: 3, x: 38, z: 32, spread: 14 },
+    { id: 'mire_beetles', type: 'mire_beetle', count: 3, x: -40, z: 34, spread: 14 },
+    { id: 'mire_wisps', type: 'mire_wisp', count: 3, x: -36, z: -36, spread: 15 },
   ],
 };
