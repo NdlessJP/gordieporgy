@@ -61,8 +61,8 @@ export default {
 
   // 3 low-level water-wing groups (Lv. 1–3), 180° rotated in Charred Thicket [3, 1]
   monsterGroups: [
-    { id: 'cb_slimes', type: 'pond_slime', count: 3, x: 40, z: -40, spread: 14 },
-    { id: 'cb_beetles', type: 'reed_beetle', count: 3, x: 42, z: 36, spread: 14 },
-    { id: 'cb_wisps', type: 'brook_wisp', count: 3, x: -24, z: -56, spread: 15 },
+    { id: 'cb_slimes', type: 'pond_slime', count: 3, x: 40, z: -40, spread: 22 },
+    { id: 'cb_beetles', type: 'reed_beetle', count: 3, x: 42, z: 36, spread: 22 },
+    { id: 'cb_wisps', type: 'brook_wisp', count: 3, x: -24, z: -56, spread: 26 },
   ],
 };

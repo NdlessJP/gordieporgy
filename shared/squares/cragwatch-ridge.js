@@ -62,8 +62,8 @@ export default {
 
   // 3 corner frontier groups (Lv. 3–5) — exact 180° rotational mirror (-x, -z) of Mossy Bluffs
   monsterGroups: [
-    { id: 'cr_wisps', type: 'mire_wisp', count: 3, x: 42, z: 42, spread: 15 },
-    { id: 'cr_sentries', type: 'bone_sentry', count: 3, x: -42, z: 38, spread: 15 },
-    { id: 'cr_reavers', type: 'dust_reaver', count: 3, x: -44, z: -42, spread: 15 },
+    { id: 'cr_wisps', type: 'mire_wisp', count: 3, x: 42, z: 42, spread: 26 },
+    { id: 'cr_sentries', type: 'bone_sentry', count: 3, x: -42, z: 38, spread: 26 },
+    { id: 'cr_reavers', type: 'dust_reaver', count: 3, x: -44, z: -42, spread: 26 },
   ],
 };

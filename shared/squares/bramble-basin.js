@@ -65,9 +65,9 @@ export default {
 
   // 4 contested frontier groups (Lv. 4–5), 180° rotated in Sunken Hollow [2, 1]
   monsterGroups: [
-    { id: 'bb_wolves_w', type: 'bramble_wolf', count: 3, x: -46, z: -42, spread: 15 },
-    { id: 'bb_wolves_e', type: 'bramble_wolf', count: 3, x: 46, z: -42, spread: 15 },
-    { id: 'bb_hounds_w', type: 'timber_hound', count: 3, x: -44, z: 44, spread: 15 },
-    { id: 'bb_hounds_e', type: 'timber_hound', count: 3, x: 44, z: 44, spread: 15 },
+    { id: 'bb_wolves_w', type: 'bramble_wolf', count: 3, x: -46, z: -42, spread: 26 },
+    { id: 'bb_wolves_e', type: 'bramble_wolf', count: 3, x: 46, z: -42, spread: 26 },
+    { id: 'bb_hounds_w', type: 'timber_hound', count: 3, x: -44, z: 44, spread: 26 },
+    { id: 'bb_hounds_e', type: 'timber_hound', count: 3, x: 44, z: 44, spread: 26 },
   ],
 };

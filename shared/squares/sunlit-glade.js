@@ -62,8 +62,8 @@ export default {
 
   // 3 low-level starter groups (Lv. 1–3), 180° rotated in Ashen Scrub [2, 2]
   monsterGroups: [
-    { id: 'sg_slimes', type: 'meadow_slime', count: 3, x: -42, z: -36, spread: 14 },
-    { id: 'sg_beetles', type: 'thorn_beetle', count: 3, x: 42, z: 38, spread: 14 },
-    { id: 'sg_crawlers', type: 'fern_crawler', count: 3, x: -28, z: 42, spread: 15 },
+    { id: 'sg_slimes', type: 'meadow_slime', count: 3, x: -42, z: -36, spread: 22 },
+    { id: 'sg_beetles', type: 'thorn_beetle', count: 3, x: 42, z: 38, spread: 22 },
+    { id: 'sg_crawlers', type: 'fern_crawler', count: 3, x: -28, z: 42, spread: 26 },
   ],
 };

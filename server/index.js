@@ -320,8 +320,9 @@ function initMonsters() {
     for (let i = 0; i < group.count; i++) {
       // Space out evenly but jitter within the spread so packs don't look stamped
       const baseAngle = (i / Math.max(1, group.count)) * Math.PI * 2 + 0.4;
-      const angle = baseAngle + (Math.random() - 0.5) * 0.9;
-      const radius = group.count === 1 ? 0 : group.spread * (0.45 + Math.random() * 0.55);
+      // Wide, individually spaced homes — full spread, not half
+      const angle = baseAngle + (Math.random() - 0.5) * 0.7;
+      const radius = group.count === 1 ? 0 : group.spread * (0.55 + Math.random() * 0.45);
       const homeX = group.worldX + Math.cos(angle) * radius;
       const homeZ = group.worldZ + Math.sin(angle) * radius;
       const id = `m${seq++}`;
@@ -1386,9 +1387,9 @@ function tickMonsters(dt, now, effCtx) {
       m.wanderWait -= dt;
       if (m.wanderWait <= 0) {
         const angle = Math.random() * Math.PI * 2;
-        const radius = 2.0 + Math.random() * 9.0;
-        const wx = m.campX + Math.cos(angle) * radius;
-        const wz = m.campZ + Math.sin(angle) * radius;
+        const radius = 1.5 + Math.random() * 7.0;
+        const wx = m.homeX + Math.cos(angle) * radius;
+        const wz = m.homeZ + Math.sin(angle) * radius;
         if (!isInSafeZone(wx, wz, null, worldData)) {
           m.wanderX = wx;
           m.wanderZ = wz;

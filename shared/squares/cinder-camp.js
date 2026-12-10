@@ -99,8 +99,8 @@ export default {
   // 3 weakest starter groups (Lv. 1–3) — exact 180° rotational mirror (-x, -z) of Meadow Camp
   // with identical levels, HP, damage, speed, counts, and spread.
   monsterGroups: [
-    { id: 'cinder_slimes', type: 'cinder_slime', count: 3, x: 38, z: 32, spread: 14 },
-    { id: 'cinder_beetles', type: 'slag_beetle', count: 3, x: -40, z: 34, spread: 14 },
-    { id: 'cinder_crawlers', type: 'ash_crawler', count: 3, x: -36, z: -38, spread: 15 },
+    { id: 'cinder_slimes', type: 'cinder_slime', count: 3, x: 38, z: 32, spread: 22 },
+    { id: 'cinder_beetles', type: 'slag_beetle', count: 3, x: -40, z: 34, spread: 22 },
+    { id: 'cinder_crawlers', type: 'ash_crawler', count: 3, x: -36, z: -38, spread: 26 },
   ],
 };

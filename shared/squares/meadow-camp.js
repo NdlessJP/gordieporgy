@@ -100,8 +100,8 @@ export default {
   ],
 
   monsterGroups: [
-    { id: 'meadow_slimes', type: 'meadow_slime', count: 3, x: -38, z: -32, spread: 14 },
-    { id: 'meadow_beetles', type: 'thorn_beetle', count: 3, x: 40, z: -34, spread: 14 },
-    { id: 'meadow_crawlers', type: 'fern_crawler', count: 3, x: 36, z: 38, spread: 15 },
+    { id: 'meadow_slimes', type: 'meadow_slime', count: 3, x: -38, z: -32, spread: 22 },
+    { id: 'meadow_beetles', type: 'thorn_beetle', count: 3, x: 40, z: -34, spread: 22 },
+    { id: 'meadow_crawlers', type: 'fern_crawler', count: 3, x: 36, z: 38, spread: 26 },
   ],
 };
