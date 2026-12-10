@@ -1365,6 +1365,66 @@ const reaverSpec1Defs = buildMirroredDefs(templarSpec1Defs, reaverSpec1Skins, TE
 const reaverSpec2Defs = buildMirroredDefs(templarSpec2Defs, reaverSpec2Skins, TEMPLAR_TO_REAVER_ABILITY);
 
 // ============================================================================
+// 8 & 9. DRUID ↔ ROGUE (NEW — versatile nature & cunning trickster)
+// ============================================================================
+
+const DRUID_ABILITY_MAP = {
+  heavy_slash: 'thorn_wrath',
+  goading_shout: 'rejuvenating_bloom',
+  bull_rush: 'entangling_roots',
+  iron_brace: 'bear_embrace',
+  pommel_strike: 'verdant_swarm',
+  stand_firm: 'heart_of_the_grove',
+};
+
+const ROGUE_ABILITY_MAP = {
+  quick_shot: 'sinister_strike',
+  full_draw: 'eviscerate',
+  hobble_shot: 'garrote',
+  arrow_rain: 'garrote',
+  muzzle_shot: 'kidney_shot',
+  gale_quiver: 'cloak_of_shadows',
+  // also support warrior->rogue fallback for shared skeletons (class tree skeletons are warrior-based)
+  heavy_slash: 'sinister_strike',
+  goading_shout: 'garrote',
+  bull_rush: 'eviscerate',
+  iron_brace: 'shadow_step',
+  pommel_strike: 'kidney_shot',
+  stand_firm: 'cloak_of_shadows',
+};
+
+// helper to auto-generate nature/trickster flavored skin lists matching any source skeleton
+function genSkins(sourceDefs, prefix, tint, icon, flavor) {
+  return sourceDefs.map((def, i) => {
+    if (def && Array.isArray(def.choice)) {
+      return [
+        [`${prefix} Path A ${i}`, icon, tint, flavor],
+        [`${prefix} Path B ${i}`, icon, tint, flavor],
+      ];
+    }
+    return [`${prefix} ${i + 1}`, icon, tint, flavor];
+  });
+}
+
+// Druid uses warrior skeletons (class 36, specs 31) — mirrored with verdant skins
+const druidClassSkins = genSkins(warriorClassDefs, 'Bloom', '#4aa85a', 'leaf', 'Verdant growth strengthens every vine.');
+const druidWardenSkins = genSkins(warriorBastionDefs, 'Warden', '#6ee7a0', 'leaf', 'Guardian of the grove.');
+const druidFeralSkins = genSkins(warriorBreakerDefs, 'Feral Bloom', '#4aa85a', 'fang', 'Wild shape unleashed.');
+
+const druidClassDefs = buildMirroredDefs(warriorClassDefs, druidClassSkins, DRUID_ABILITY_MAP);
+const druidWardenDefs = buildMirroredDefs(warriorBastionDefs, druidWardenSkins, DRUID_ABILITY_MAP);
+const druidFeralDefs = buildMirroredDefs(warriorBreakerDefs, druidFeralSkins, DRUID_ABILITY_MAP);
+
+// Rogue uses ranger skeletons for variety (class 36) — but also map warrior abilities for fallback
+const rogueClassSkins = genSkins(rangerClassDefs, 'Trick', '#c9a84c', 'fang', 'Cunning misdirection.');
+const rogueAssassinSkins = genSkins(rangerDeadeyeDefs, 'Assassin', '#f6d56b', 'fang', 'Precise lethal strikes.');
+const rogueShadowSkins = genSkins(rangerGalehunterDefs, 'Shadow', '#a0a0c0', 'wind', 'Unseen footwork.');
+
+const rogueClassDefs = buildMirroredDefs(rangerClassDefs, rogueClassSkins, ROGUE_ABILITY_MAP);
+const rogueAssassinDefs = buildMirroredDefs(rangerDeadeyeDefs, rogueAssassinSkins, ROGUE_ABILITY_MAP);
+const rogueShadowDefs = buildMirroredDefs(rangerGalehunterDefs, rogueShadowSkins, ROGUE_ABILITY_MAP);
+
+// ============================================================================
 // Exported Complete Class + Dual-Spec Registry
 // ============================================================================
 
@@ -1632,6 +1692,82 @@ export const TALENT_TREES = {
         bgGlow: 'rgba(248, 113, 113, 0.28)',
         bgGlowSecondary: 'rgba(185, 28, 28, 0.18)',
         emblem: 'dread_halberd',
+        recommendedOrder: DEFAULT_SPEC_ORDER,
+      }),
+    ],
+  },
+
+  druid: {
+    classId: 'druid',
+    accent: '#4aa85a',
+    classTree: hydrateTree(CLASS_SKELETON, druidClassDefs, {
+      id: 'druid_class',
+      name: 'Verdant Circle',
+      subtitle: 'Druid Class Tree',
+      accent: '#4aa85a',
+      recommendedOrder: DEFAULT_CLASS_ORDER,
+    }),
+    specs: [
+      hydrateTree(SPEC_SKELETON, druidWardenDefs, {
+        id: 'warden',
+        name: 'Warden',
+        role: 'Hybrid · Guardian',
+        tagline: 'Living bark armor, blooming mends, and steadfast root guardianship.',
+        icon: 'leaf',
+        accent: '#4aa85a',
+        bgGlow: 'rgba(74, 168, 90, 0.26)',
+        bgGlowSecondary: 'rgba(34, 107, 54, 0.18)',
+        emblem: 'oak_shield',
+        recommendedOrder: DEFAULT_SPEC_ORDER,
+      }),
+      hydrateTree(SPEC_SKELETON, druidFeralDefs, {
+        id: 'feral_bloom',
+        name: 'Feral Bloom',
+        role: 'Damage · Swarm',
+        tagline: 'Thorny wrath barrages, parasitic swarms, and wild shapeshift surges.',
+        icon: 'fang',
+        accent: '#86f0aa',
+        bgGlow: 'rgba(110, 217, 150, 0.26)',
+        bgGlowSecondary: 'rgba(74, 168, 90, 0.18)',
+        emblem: 'thorn_claw',
+        recommendedOrder: DEFAULT_SPEC_ORDER,
+      }),
+    ],
+  },
+
+  rogue: {
+    classId: 'rogue',
+    accent: '#c9a84c',
+    classTree: hydrateTree(CLASS_SKELETON, rogueClassDefs, {
+      id: 'rogue_class',
+      name: 'Shadowcraft',
+      subtitle: 'Rogue Class Tree',
+      accent: '#c9a84c',
+      recommendedOrder: DEFAULT_CLASS_ORDER,
+    }),
+    specs: [
+      hydrateTree(SPEC_SKELETON, rogueAssassinDefs, {
+        id: 'assassin',
+        name: 'Assassin',
+        role: 'Damage · Burst',
+        tagline: 'Lethal garrotes, brutal eviscerates, and ruthless executes from behind.',
+        icon: 'fang',
+        accent: '#f6d56b',
+        bgGlow: 'rgba(201, 168, 76, 0.26)',
+        bgGlowSecondary: 'rgba(139, 111, 24, 0.18)',
+        emblem: 'twin_daggers',
+        recommendedOrder: DEFAULT_SPEC_ORDER,
+      }),
+      hydrateTree(SPEC_SKELETON, rogueShadowDefs, {
+        id: 'nightblade',
+        name: 'Nightblade',
+        role: 'Damage · Evasion',
+        tagline: 'Shadow steps, kidney locks, and cloaked haste that vanishes mid-fight.',
+        icon: 'wind',
+        accent: '#a0a0c0',
+        bgGlow: 'rgba(160, 160, 192, 0.26)',
+        bgGlowSecondary: 'rgba(100, 100, 132, 0.18)',
+        emblem: 'shadow_step',
         recommendedOrder: DEFAULT_SPEC_ORDER,
       }),
     ],

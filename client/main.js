@@ -107,6 +107,10 @@ const WEAPON_LABELS = {
   mace: 'Mace',
   greatsword: 'Two-Handed Greatsword',
   war_scythe: 'Two-Handed War Scythe',
+  wizard_staff: 'Crystal Staff',
+  warlock_staff: 'Hexbone Rod',
+  druid_staff: 'Living Branch',
+  daggers: 'Twin Daggers',
 };
 
 // ---------- DOM References ----------

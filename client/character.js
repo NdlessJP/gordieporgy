@@ -107,6 +107,17 @@ const GEO = {
   hexOrb: new THREE.IcosahedronGeometry(0.135, 0),
   hexShard: new THREE.OctahedronGeometry(0.048, 0),
 
+  // Druid Living Branch
+  druidShaft: new THREE.CylinderGeometry(0.032, 0.038, 1.72, 6),
+  druidCrown: new THREE.OctahedronGeometry(0.13, 0),
+  druidBranch: new THREE.CylinderGeometry(0.018, 0.022, 0.22, 5),
+  druidLeaf: new THREE.ConeGeometry(0.07, 0.18, 4),
+
+  // Rogue Twin Daggers
+  daggerGrip: new THREE.CylinderGeometry(0.022, 0.024, 0.16, 6),
+  daggerGuard: new THREE.BoxGeometry(0.08, 0.02, 0.04),
+  daggerBlade: new THREE.BoxGeometry(0.055, 0.42, 0.014),
+
   // Body & limbs
   leg: new THREE.BoxGeometry(0.24, 0.56, 0.24),
   boot: new THREE.BoxGeometry(0.26, 0.18, 0.32),
@@ -352,6 +363,23 @@ const SHARED_MAT = {
     flatShading: true,
     roughness: 0.25,
   }),
+  druidWood: flatMat('#4a3a1e', { roughness: 0.82 }),
+  druidLeaf: new THREE.MeshStandardMaterial({
+    color: '#5ed47f',
+    emissive: '#2d8a4a',
+    emissiveIntensity: 0.45,
+    flatShading: true,
+    roughness: 0.35,
+  }),
+  druidBloom: new THREE.MeshStandardMaterial({
+    color: '#a7f3c4',
+    emissive: '#86f0aa',
+    emissiveIntensity: 0.6,
+    flatShading: true,
+    roughness: 0.25,
+  }),
+  rogueSteel: flatMat('#d8dde6', { roughness: 0.28, metalness: 0.72 }),
+  rogueDark: flatMat('#2b2a2e', { roughness: 0.5, metalness: 0.4 }),
 };
 
 /**
@@ -1074,6 +1102,7 @@ function buildClassWeapon(weaponId, leftArm, rightArm, bodyRoot, tunicMat, trimM
     scythe.add(tip);
 
     rightArm.add(scythe);
+    return;
   }
 
   if (weaponId === 'wizard_staff') {
@@ -1123,6 +1152,7 @@ function buildClassWeapon(weaponId, leftArm, rightArm, bodyRoot, tunicMat, trimM
     staff.add(halo);
 
     rightArm.add(staff);
+    return;
   }
 
   if (weaponId === 'warlock_staff') {
@@ -1176,6 +1206,98 @@ function buildClassWeapon(weaponId, leftArm, rightArm, bodyRoot, tunicMat, trimM
     rod.add(shardA, shardB);
 
     rightArm.add(rod);
+    return;
+  }
+
+  if (weaponId === 'druid_staff') {
+    // Druid: gnarled living branch capped with blooming leaf cluster
+    const staff = new THREE.Group();
+    staff.position.set(0.01, -0.54, -0.06);
+    staff.rotation.x = -0.82;
+    staff.rotation.z = -0.05;
+
+    const shaft = new THREE.Mesh(GEO.druidShaft, SHARED_MAT.druidWood);
+    shaft.position.y = 0.48;
+    shaft.castShadow = true;
+    staff.add(shaft);
+
+    const butt = new THREE.Mesh(GEO.staffFerrule, SHARED_MAT.ashIron);
+    butt.position.y = -0.4;
+    butt.rotation.x = Math.PI;
+    staff.add(butt);
+
+    const bandA = new THREE.Mesh(GEO.hexBand, SHARED_MAT.druidWood);
+    bandA.position.y = 0.18;
+    const bandB = new THREE.Mesh(GEO.hexBand, SHARED_MAT.druidWood);
+    bandB.position.y = 1.18;
+    staff.add(bandA, bandB);
+
+    // tangled branch forks
+    for (const sign of [-1, 1]) {
+      const branch = new THREE.Mesh(GEO.druidBranch, SHARED_MAT.druidWood);
+      branch.position.set(sign * 0.08, 1.38, 0);
+      branch.rotation.z = -sign * 0.45;
+      branch.rotation.x = 0.2;
+      staff.add(branch);
+    }
+
+    const bloom = new THREE.Mesh(GEO.druidCrown, SHARED_MAT.druidBloom);
+    bloom.position.y = 1.58;
+    bloom.scale.set(1.0, 1.15, 1.0);
+    staff.add(bloom);
+
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      const leaf = new THREE.Mesh(GEO.druidLeaf, SHARED_MAT.druidLeaf);
+      leaf.position.set(Math.cos(a) * 0.09, 1.46, Math.sin(a) * 0.09);
+      leaf.rotation.z = Math.cos(a) * 0.6;
+      leaf.rotation.x = Math.sin(a) * 0.6 - 0.35;
+      staff.add(leaf);
+    }
+
+    rightArm.add(staff);
+    return;
+  }
+
+  if (weaponId === 'daggers') {
+    // Rogue: twin wicked low-poly daggers — one per hand, forward stiletto
+    const makeDagger = (isLeft) => {
+      const dagger = new THREE.Group();
+      const xOff = isLeft ? -0.02 : 0.02;
+      dagger.position.set(xOff, -0.52, -0.06);
+      dagger.rotation.x = -Math.PI / 2 + 0.22;
+      dagger.rotation.z = isLeft ? 0.12 : -0.12;
+
+      const grip = new THREE.Mesh(GEO.daggerGrip, SHARED_MAT.rogueDark);
+      grip.position.y = -0.04;
+      dagger.add(grip);
+
+      const guard = new THREE.Mesh(GEO.daggerGuard, SHARED_MAT.rogueDark);
+      guard.position.y = 0.04;
+      dagger.add(guard);
+
+      const pommel = new THREE.Mesh(GEO.swordPommel, SHARED_MAT.buckle);
+      pommel.position.y = -0.12;
+      pommel.scale.set(0.6, 0.7, 0.6);
+      dagger.add(pommel);
+
+      const blade = new THREE.Mesh(GEO.daggerBlade, SHARED_MAT.rogueSteel);
+      blade.position.y = 0.26;
+      blade.castShadow = true;
+      dagger.add(blade);
+
+      const tip = new THREE.Mesh(GEO.swordTip, SHARED_MAT.rogueSteel);
+      tip.position.y = 0.5;
+      tip.rotation.y = Math.PI / 4;
+      tip.scale.set(0.58, 0.75, 0.38);
+      tip.castShadow = true;
+      dagger.add(tip);
+
+      return dagger;
+    };
+
+    rightArm.add(makeDagger(false));
+    leftArm.add(makeDagger(true));
   }
 }
 
