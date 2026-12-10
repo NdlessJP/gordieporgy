@@ -16,6 +16,8 @@ import { getGroundHeight } from '../shared/world.js';
 import {
   BODY_BUILDS,
   DEFAULT_CLASS_ID,
+  DEFAULT_GENDER_ID,
+  GENDER_SCALES,
   getItemSpec,
   HAIR_COLORS,
   HAIR_STYLES,
@@ -122,6 +124,11 @@ const GEO = {
   briefs: new THREE.BoxGeometry(0.68, 0.28, 0.42),
   briefBand: new THREE.BoxGeometry(0.70, 0.06, 0.44),
   undershirt: new THREE.BoxGeometry(0.62, 0.22, 0.38),
+  // Gender distinct chest/hip — female breast shape vs male broad chest/jaw
+  breast: new THREE.SphereGeometry(0.15, 8, 7),
+  pec: new THREE.BoxGeometry(0.24, 0.14, 0.07),
+  maleJaw: new THREE.BoxGeometry(0.38, 0.13, 0.34),
+  femaleJaw: new THREE.BoxGeometry(0.32, 0.10, 0.30),
   // Armor overlays shown only when equipped
   chestPlate: new THREE.BoxGeometry(0.72, 0.78, 0.46),
   chestTrim: new THREE.BoxGeometry(0.74, 0.14, 0.48),
@@ -495,7 +502,7 @@ function buildHairStyle(styleId, headGroup, hairMat, trimMat) {
 /**
  * Attach race-specific primitive anatomy listed in `raceSpec.extraParts`.
  */
-function buildRaceExtraParts(extraParts, headGroup, skinMat, skinShadeMat, hairMat) {
+function buildRaceExtraParts(extraParts, headGroup, skinMat, skinShadeMat, hairMat, opts = {}) {
   const parts = new Set(extraParts || []);
   const hasCustomEars =
     parts.has('longPointedEars') ||
@@ -684,8 +691,8 @@ function buildRaceExtraParts(extraParts, headGroup, skinMat, skinShadeMat, hairM
     }
   }
 
-  // Dwarf: chunky multi-tier braided beard + handlebar mustache matching hair color
-  if (parts.has('beard')) {
+  // Dwarf: chunky multi-tier braided beard + handlebar mustache matching hair color (male only for distinct gender)
+  if (parts.has('beard') && !opts.isFemale) {
     const beardGroup = new THREE.Group();
 
     const mustache = new THREE.Mesh(GEO.beardMustache, hairMat);
@@ -1205,6 +1212,12 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
   const outfitSpec = OUTFIT_COLORS[appearance.outfit];
   const hairStyleSpec = HAIR_STYLES[appearance.hairStyle];
   const buildSpec = BODY_BUILDS[appearance.build];
+  const genderId =
+    typeof appearance.gender === 'string' && Object.hasOwn(GENDER_SCALES, appearance.gender)
+      ? appearance.gender
+      : DEFAULT_GENDER_ID;
+  const genderSpec = GENDER_SCALES[genderId] || GENDER_SCALES[DEFAULT_GENDER_ID];
+  const isFemale = genderId === 'female';
 
   const skinColor = new THREE.Color(skinSpec.hex);
   const skinShadeColor = skinColor.clone().multiplyScalar(0.86);
@@ -1222,10 +1235,10 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
 
   const group = new THREE.Group();
 
-  // Stack build scaling directly on top of race scaling + optional leader scaleMultiplier from y = 0
-  const totalScaleX = raceSpec.widthScale * buildSpec.scaleX * scaleMultiplier;
-  const totalScaleY = raceSpec.heightScale * buildSpec.scaleY * scaleMultiplier;
-  const totalScaleZ = raceSpec.depthScale * buildSpec.scaleZ * scaleMultiplier;
+  // Stack build + gender scaling directly on top of race scaling + optional leader scaleMultiplier from y = 0
+  const totalScaleX = raceSpec.widthScale * buildSpec.scaleX * scaleMultiplier * genderSpec.width;
+  const totalScaleY = raceSpec.heightScale * buildSpec.scaleY * scaleMultiplier * genderSpec.height;
+  const totalScaleZ = raceSpec.depthScale * buildSpec.scaleZ * scaleMultiplier * genderSpec.depth;
 
   const bodyRoot = new THREE.Group();
   bodyRoot.scale.set(totalScaleX, totalScaleY, totalScaleZ);
@@ -1259,33 +1272,62 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
     pivot.add(bootArmor);
     return pivot;
   };
-  const leftLeg = makeLeg(-0.17);
-  const rightLeg = makeLeg(0.17);
+  const hipSpread = 0.17 * genderSpec.hip;
+  const leftLeg = makeLeg(-hipSpread);
+  const rightLeg = makeLeg(hipSpread);
   bodyRoot.add(leftLeg, rightLeg);
 
-  // Torso — underwear mode = bare skin; clothed = tunic
+  // Torso — underwear mode = bare skin; clothed = tunic (distinct gender silhouette)
   const torsoMat = showArmor ? skinMat : tunicMat;
   const torso = new THREE.Mesh(GEO.torso, torsoMat);
   torso.position.y = 1.04;
   torso.castShadow = true;
   torso.receiveShadow = true;
   torso.userData.isBaseTorso = true;
+  if (isFemale) {
+    torso.scale.set(0.92, 0.98, 0.96);
+  } else {
+    torso.scale.set(1.07, 1.02, 1.05);
+  }
   bodyRoot.add(torso);
 
-  // Underwear briefs — only in showArmor mode
+  // Gender chest distinction — female breast shape vs male broad pectorals
+  const chestDetailMat = torsoMat;
+  if (isFemale) {
+    for (const sign of [-1, 1]) {
+      const breast = new THREE.Mesh(GEO.breast, chestDetailMat);
+      breast.position.set(sign * 0.15, 1.14, -0.24);
+      // Slightly squashed sphere for natural breast shape
+      breast.scale.set(0.92, 0.74, 0.62);
+      breast.castShadow = true;
+      bodyRoot.add(breast);
+    }
+  } else {
+    for (const sign of [-1, 1]) {
+      const pec = new THREE.Mesh(GEO.pec, chestDetailMat);
+      pec.position.set(sign * 0.13, 1.18, -0.24);
+      pec.castShadow = true;
+      bodyRoot.add(pec);
+    }
+  }
+
+  // Underwear briefs — only in showArmor mode (hip width distinct)
   let briefsMesh = null;
   let briefBandMesh = null;
   let undershirtMesh = null;
   if (showArmor) {
     briefsMesh = new THREE.Mesh(GEO.briefs, briefMat);
     briefsMesh.position.y = 0.78;
+    briefsMesh.scale.x = isFemale ? 1.06 : 0.94;
     briefsMesh.castShadow = true;
     bodyRoot.add(briefsMesh);
     briefBandMesh = new THREE.Mesh(GEO.briefBand, briefBandMat);
     briefBandMesh.position.y = 0.90;
+    briefBandMesh.scale.x = isFemale ? 1.06 : 0.94;
     bodyRoot.add(briefBandMesh);
     undershirtMesh = new THREE.Mesh(GEO.undershirt, briefMat);
     undershirtMesh.position.y = 1.06;
+    undershirtMesh.scale.x = isFemale ? 0.94 : 1.05;
     undershirtMesh.castShadow = true;
     bodyRoot.add(undershirtMesh);
   }
@@ -1322,7 +1364,7 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
   rightPauldron.visible = !showArmor;
   bodyRoot.add(rightPauldron);
 
-  // Chest armor overlay — hidden until chest equipped
+  // Chest armor overlay — hidden until chest equipped (gender-aware silhouette)
   const chestArmorMat = flatMat('#9aa3af', { roughness: 0.42, metalness: 0.42 });
   const chestTrimMat = flatMat('#d1d5db', { roughness: 0.45, metalness: 0.25 });
   ownedMaterials.push(chestArmorMat, chestTrimMat);
@@ -1333,22 +1375,25 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
   chestPlate.position.y = 1.04;
   chestPlate.castShadow = true;
   chestPlate.receiveShadow = true;
+  chestPlate.scale.set(isFemale ? 0.94 : 1.08, isFemale ? 0.99 : 1.02, isFemale ? 0.97 : 1.04);
   chestArmorGroup.add(chestPlate);
   const chestTrim = new THREE.Mesh(GEO.chestTrim, chestTrimMat);
   chestTrim.position.y = 1.36;
+  chestTrim.scale.x = isFemale ? 0.94 : 1.08;
   chestArmorGroup.add(chestTrim);
   const armorPauldronL = new THREE.Mesh(GEO.pauldron, chestTrimMat);
-  armorPauldronL.position.set(-0.42, 1.33, 0);
+  armorPauldronL.position.set(-0.42 * genderSpec.shoulder, 1.33, 0);
   armorPauldronL.rotation.z = 0.18;
   armorPauldronL.castShadow = true;
   chestArmorGroup.add(armorPauldronL);
   const armorPauldronR = new THREE.Mesh(GEO.pauldron, chestTrimMat);
-  armorPauldronR.position.set(0.42, 1.33, 0);
+  armorPauldronR.position.set(0.42 * genderSpec.shoulder, 1.33, 0);
   armorPauldronR.rotation.z = -0.18;
   armorPauldronR.castShadow = true;
   chestArmorGroup.add(armorPauldronR);
   const armorBelt = new THREE.Mesh(GEO.belt, chestArmorMat);
   armorBelt.position.y = 0.78;
+  armorBelt.scale.x = isFemale ? 1.05 : 0.96;
   chestArmorGroup.add(armorBelt);
   const armorBuckle = new THREE.Mesh(GEO.buckle, SHARED_MAT.buckle);
   armorBuckle.position.set(0, 0.78, -0.24);
@@ -1416,7 +1461,9 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
     bodyRoot.add(capePivot);
   }
 
-  // Arms pivoted at shoulder (y = 1.28) — bare skin in underwear mode
+  // Arms pivoted at shoulder (y = 1.28) — bare skin in underwear mode (gender shoulder spread)
+  const shoulderSpread = 0.44 * genderSpec.shoulder;
+  const collarScaleX = isFemale ? 0.92 : 1.08;
   const makeArm = (sideX) => {
     const pivot = new THREE.Group();
     pivot.position.set(sideX, 1.28, 0);
@@ -1425,6 +1472,9 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
     sleeve.position.y = -0.25;
     sleeve.castShadow = true;
     sleeve.userData.isBaseSleeve = true;
+    // Slightly slimmer arms for female, thicker for male
+    sleeve.scale.x = isFemale ? 0.92 : 1.05;
+    sleeve.scale.z = isFemale ? 0.92 : 1.05;
     pivot.add(sleeve);
     const cuff = new THREE.Mesh(GEO.cuff, trimMat);
     cuff.position.y = -0.45;
@@ -1436,9 +1486,14 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
     pivot.add(hand);
     return pivot;
   };
-  const leftArm = makeArm(-0.44);
-  const rightArm = makeArm(0.44);
+  const leftArm = makeArm(-shoulderSpread);
+  const rightArm = makeArm(shoulderSpread);
   bodyRoot.add(leftArm, rightArm);
+
+  // Apply collar/pauldron shoulder scaling that was deferred until gender known
+  collar.scale.x = collarScaleX;
+  leftPauldron.position.x = -0.4 * genderSpec.shoulder;
+  rightPauldron.position.x = 0.4 * genderSpec.shoulder;
 
   // Attach class/NPC weapon primitives (shows identically in preview, players, and leaders)
   const prevLeftCount = leftArm.children.length;
@@ -1466,13 +1521,13 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
   const wingPivots = buildRaceWings(raceSpec.extraParts, bodyRoot);
 
   // Head group with proportion balance + race headScale (preserve race proportions when scaleMultiplier != 1)
-  const baseScaleX = raceSpec.widthScale * buildSpec.scaleX;
-  const baseScaleY = raceSpec.heightScale * buildSpec.scaleY;
-  const baseScaleZ = raceSpec.depthScale * buildSpec.scaleZ;
+  const baseScaleX = raceSpec.widthScale * buildSpec.scaleX * genderSpec.width;
+  const baseScaleY = raceSpec.heightScale * buildSpec.scaleY * genderSpec.height;
+  const baseScaleZ = raceSpec.depthScale * buildSpec.scaleZ * genderSpec.depth;
   const headGroup = new THREE.Group();
-  const headScaleX = (1 / Math.pow(baseScaleX, 0.55)) * raceSpec.headScale;
-  const headScaleY = (1 / Math.pow(baseScaleY, 0.45)) * raceSpec.headScale;
-  const headScaleZ = (1 / Math.pow(baseScaleZ, 0.55)) * raceSpec.headScale;
+  const headScaleX = (1 / Math.pow(baseScaleX, 0.55)) * raceSpec.headScale * genderSpec.head;
+  const headScaleY = (1 / Math.pow(baseScaleY, 0.45)) * raceSpec.headScale * genderSpec.head;
+  const headScaleZ = (1 / Math.pow(baseScaleZ, 0.55)) * raceSpec.headScale * genderSpec.head;
   headGroup.scale.set(headScaleX, headScaleY, headScaleZ);
   // Keep chin seated cleanly on shoulders at y = 1.40 regardless of scale
   headGroup.position.y = 1.4 + 0.26 * headScaleY;
@@ -1481,7 +1536,17 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
   const head = new THREE.Mesh(GEO.head, skinMat);
   head.castShadow = true;
   head.receiveShadow = true;
+  if (isFemale) {
+    head.scale.set(0.96, 1.02, 0.94);
+  } else {
+    head.scale.set(1.04, 0.98, 1.06);
+  }
   headGroup.add(head);
+  const jawGeo = isFemale ? GEO.femaleJaw : GEO.maleJaw;
+  const jawMesh = new THREE.Mesh(jawGeo, skinShadeMat);
+  jawMesh.position.set(0, -0.23, -0.02);
+  jawMesh.castShadow = true;
+  headGroup.add(jawMesh);
 
   // Face details on -Z (front)
   const isOrc = raceSpec.extraParts.includes('tusks');
@@ -1507,8 +1572,8 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
     headGroup.add(nose);
   }
 
-  // Race-specific anatomy (ears, tusks, beard) & shared hair style
-  buildRaceExtraParts(raceSpec.extraParts, headGroup, skinMat, skinShadeMat, hairMat);
+  // Race-specific anatomy (ears, tusks, beard) & shared hair style (beard suppressed for female)
+  buildRaceExtraParts(raceSpec.extraParts, headGroup, skinMat, skinShadeMat, hairMat, { isFemale });
   const ponytailPivot = buildHairStyle(hairStyleSpec.id, headGroup, hairMat, trimMat);
 
   // Compute exact world-space top of head + hair for clean name-tag placement

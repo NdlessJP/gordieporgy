@@ -23,9 +23,12 @@ import {
   COMBAT,
   DEFAULT_APPEARANCE,
   DEFAULT_CLASS_ID,
+  DEFAULT_GENDER_ID,
   DEFAULT_NAMES,
   FLIGHT,
   FLIGHT_MODES,
+  GENDERS,
+  GENDER_SCALES,
   HAIR_COLORS,
   HAIR_STYLES,
   INTERP_DELAY_MS,
@@ -45,6 +48,7 @@ import {
   getClassSpec,
   getClassesForTeam,
   getExclusiveClassesForTeam,
+  getGenderSpec,
   getItemSpec,
   getRaceSpec,
   getRacesForTeam,
@@ -52,6 +56,7 @@ import {
   getResourceSpec,
   getTeamIdForRace,
   getTeamSpec,
+  isValidGenderId,
   isValidRaceId,
   normalizeAppearance,
   normalizeClassId,
@@ -150,6 +155,9 @@ const classExclPill = document.getElementById('class-excl-pill');
 const classWeaponPill = document.getElementById('class-weapon-pill');
 const classDesc = document.getElementById('class-desc');
 const classAbilitiesList = document.getElementById('class-abilities-list');
+
+const genderPicker = document.getElementById('gender-picker');
+const genderLabel = document.getElementById('gender-label');
 
 const skinPicker = document.getElementById('skin-picker');
 const skinLabel = document.getElementById('skin-label');
@@ -1146,6 +1154,28 @@ function renderRacePicker() {
   }
 }
 
+function renderGenderPicker() {
+  const cur = isValidGenderId(appearance.gender) ? appearance.gender : DEFAULT_GENDER_ID;
+  const spec = getGenderSpec(cur);
+  if (genderLabel) genderLabel.textContent = spec.label;
+  if (!genderPicker) return;
+  genderPicker.innerHTML = '';
+  for (const g of GENDERS) {
+    const isSelected = g.id === cur;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `option-btn${isSelected ? ' selected' : ''}`;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(isSelected));
+    btn.title = g.label;
+    btn.textContent = g.label === 'Male' ? '♂ Male' : '♀ Female';
+    btn.addEventListener('click', () => {
+      if (g.id !== cur) applyCharacterChange({ ...appearance, gender: g.id }, selectedClassId);
+    });
+    genderPicker.appendChild(btn);
+  }
+}
+
 function renderClassPicker() {
   const activeTeamId = getSelectedTeamId();
   const activeTeam = getTeamSpec(activeTeamId);
@@ -1259,6 +1289,7 @@ function applyCharacterChange(nextAppearance, nextClassId) {
 function renderAllPickers() {
   const activeRace = getRaceSpec(appearance.race);
 
+  renderGenderPicker();
   renderRacePicker();
   renderClassPicker();
 

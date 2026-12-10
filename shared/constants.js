@@ -3078,8 +3078,36 @@ export const BODY_BUILDS = [
   { id: 'stocky', label: 'Stocky', scaleX: 1.24, scaleY: 0.92, scaleZ: 1.18 },
 ];
 
+export const GENDERS = [
+  { id: 'male', label: 'Male', pronouns: 'he/him' },
+  { id: 'female', label: 'Female', pronouns: 'she/her' },
+];
+
+export const GENDER_IDS = GENDERS.map((g) => g.id);
+export const DEFAULT_GENDER_ID = 'male';
+
+// Distinct silhouette multipliers per gender (applied on top of race & build scales)
+// Male: taller & broader shoulders/chest | Female: slightly shorter, narrower shoulders, wider hips & distinct chest
+export const GENDER_SCALES = {
+  male: { height: 1.04, width: 1.07, depth: 1.03, head: 1.03, shoulder: 1.08, hip: 0.96 },
+  female: { height: 0.96, width: 0.92, depth: 0.94, head: 0.95, shoulder: 0.92, hip: 1.08 },
+};
+
+export function isValidGenderId(genderId) {
+  return typeof genderId === 'string' && GENDER_IDS.includes(genderId);
+}
+
+export function getGenderSpec(genderId) {
+  if (typeof genderId === 'string' && Object.hasOwn(GENDER_SCALES, genderId)) {
+    const base = GENDERS.find((g) => g.id === genderId);
+    return { id: genderId, label: base ? base.label : genderId, scales: GENDER_SCALES[genderId] };
+  }
+  return { id: DEFAULT_GENDER_ID, label: 'Male', scales: GENDER_SCALES[DEFAULT_GENDER_ID] };
+}
+
 export const DEFAULT_APPEARANCE = {
   race: DEFAULT_RACE_ID,
+  gender: DEFAULT_GENDER_ID,
   skin: 1,
   hairStyle: 1,
   hairColor: 1,
@@ -3583,6 +3611,12 @@ export function validateAppearance(raw) {
   }
   const raceSpec = RACES[raceId];
 
+  if (raw.gender !== undefined && raw.gender !== null) {
+    if (typeof raw.gender !== 'string' || !GENDER_IDS.includes(raw.gender)) {
+      return { ok: false, error: 'Invalid gender selection.' };
+    }
+  }
+
   const checks = [
     { key: 'skin', label: 'skin color', list: raceSpec.skinPalette },
     { key: 'hairStyle', label: 'hair style', list: HAIR_STYLES },
@@ -3591,7 +3625,7 @@ export function validateAppearance(raw) {
     { key: 'build', label: 'body build', list: BODY_BUILDS },
   ];
 
-  const clean = { race: raceId };
+  const clean = { race: raceId, gender: isValidGenderId(raw.gender) ? raw.gender : DEFAULT_GENDER_ID };
   for (const { key, label, list } of checks) {
     const val = raw[key];
     if (!Number.isInteger(val) || val < 0 || val >= list.length) {
@@ -3619,8 +3653,11 @@ export function normalizeAppearance(raw) {
       ? val
       : Math.min(fallback, list.length - 1);
 
+  const genderId = isValidGenderId(raw.gender) ? raw.gender : DEFAULT_GENDER_ID;
+
   return {
     race: raceId,
+    gender: genderId,
     skin: cleanIndex(raw.skin, raceSpec.skinPalette, DEFAULT_APPEARANCE.skin),
     hairStyle: cleanIndex(raw.hairStyle, HAIR_STYLES, DEFAULT_APPEARANCE.hairStyle),
     hairColor: cleanIndex(raw.hairColor, HAIR_COLORS, DEFAULT_APPEARANCE.hairColor),
@@ -3641,6 +3678,7 @@ export function createRandomAppearance(teamId = null) {
   const raceSpec = RACES[race];
   return {
     race,
+    gender: GENDER_IDS[pick(GENDER_IDS)],
     skin: pick(raceSpec.skinPalette),
     hairStyle: pick(HAIR_STYLES),
     hairColor: pick(HAIR_COLORS),

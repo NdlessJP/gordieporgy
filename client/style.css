@@ -1475,6 +1475,10 @@ body {
   grid-template-columns: repeat(3, 1fr);
 }
 
+.option-grid.cols-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .option-btn {
   padding: 8px 6px;
   border-radius: var(--radius-sm);
