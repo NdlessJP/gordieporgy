@@ -800,14 +800,14 @@ g.scale.setScalar(scale);
     const waterMat = kind === 'pond' ? MAT.waterPond : MAT.waterMire;
     const segs = 16;
 
-    const rim = new THREE.Mesh(new THREE.CircleGeometry(r * 1.12, segs), rimMat);
+    const rim = new THREE.Mesh(new THREE.CircleGeometry(r * 1.14, segs), rimMat);
     rim.rotation.x = -Math.PI / 2;
-    rim.position.y = 0.018;
+    rim.position.y = 0.04;
     g.add(rim);
 
     const water = new THREE.Mesh(new THREE.CircleGeometry(r, segs), waterMat);
     water.rotation.x = -Math.PI / 2;
-    water.position.y = 0.023;
+    water.position.y = 0.05;
     water.receiveShadow = true;
     g.add(water);
 
@@ -858,14 +858,14 @@ g.scale.setScalar(scale);
     if (item.color) ctx.ownedMaterials.push(mat);
     const pad = new THREE.Mesh(new THREE.CircleGeometry(r, kind === 'ruin_floor' ? 8 : 14), mat);
     pad.rotation.x = -Math.PI / 2;
-    pad.position.y = 0.012;
+    pad.position.y = 0.04;
     pad.receiveShadow = true;
     g.add(pad);
 
     if (kind === 'ruin_floor') {
       const inner = new THREE.Mesh(new THREE.RingGeometry(r * 0.62, r * 0.7, 8), MAT.ruinDark);
       inner.rotation.x = -Math.PI / 2;
-      inner.position.y = 0.015;
+      inner.position.y = 0.045;
       g.add(inner);
     }
     return g;

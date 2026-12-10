@@ -709,6 +709,7 @@ function compileSquare(def) {
     colliders,
     monsterGroups,
     npcs,
+    clearings: Array.isArray(def.clearings) ? def.clearings.map(c => ({ x: c.x, z: c.z, r: c.r })) : [],
   };
 }
 

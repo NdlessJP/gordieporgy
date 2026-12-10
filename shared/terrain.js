@@ -45,6 +45,24 @@ export const TERRAIN_CFG = {
   get verts(){ return this.segs+1; },
 };
 
+// POI flatten cache — built from squares clearings
+let poiFlattens = []; // [{ worldX, worldZ, radius, feather, centerH }]
+
+function computePOICenterHeight(worldX, worldZ) {
+  const E = WORLD.ELEVATION;
+  let h = fbm(worldX*E.frequency, worldZ*E.frequency, E.octaves, E.lacunarity, E.persistence, 1) * E.amplitude;
+  const ridge = 1 - Math.abs(fbm(worldX*0.005, worldZ*0.005, 2, 2, 0.5, 1));
+  h += ridge*ridge*5;
+  if(h > 4 && E.terraceStep > 0.1){
+    const terrace = Math.floor((h-4)/E.terraceStep)*E.terraceStep + 4;
+    const frac = (h - terrace)/E.terraceStep;
+    const blend = (frac*frac*(3-2*frac));
+    const t = blend*E.terraceBlend + (1-E.terraceBlend);
+    h = lerp(terrace, h, t*0.55 + 0.45);
+  }
+  return h;
+}
+
 class TerrainChunk {
   constructor(cx, cz, originX, originZ){
     this.cx=cx; this.cz=cz;
@@ -73,6 +91,15 @@ class TerrainChunk {
             const blend = (frac*frac*(3-2*frac));
             const t = blend*E.terraceBlend + (1-E.terraceBlend);
             h = lerp(terrace, h, t*0.55 + 0.45);
+          }
+          // POI flatten — keep pond/ruin/clearing pads flat so they don't clip
+          for (const poi of poiFlattens) {
+            const d = Math.hypot(wx - poi.worldX, wz - poi.worldZ);
+            if (d < poi.radius + poi.feather) {
+              const t = d <= poi.radius ? 1 : 1 - (d - poi.radius) / poi.feather;
+              const smooth = t*t*(3-2*t);
+              h = lerp(h, poi.centerH, smooth * 0.88);
+            }
           }
           if(worldBounds){
             const eastInner = worldBounds.maxX - E.borderWidth;
@@ -147,6 +174,20 @@ function buildChunks(squares){
   const minZ = minR*200 - 100;
   const maxZ = maxR*200 + 100;
   bakedBounds={ halfX, halfZ, minX, maxX, minZ, maxZ };
+  // Build POI flatten list from clearings + big ponds/ruins
+  poiFlattens = [];
+  for (const sq of squares) {
+    const centerX = (sq.grid?.col ?? sq.col) * 200;
+    const centerZ = (sq.grid?.row ?? sq.row) * 200;
+    const clearings = sq.clearings || [];
+    for (const cl of clearings) {
+      const worldX = centerX + cl.x;
+      const worldZ = centerZ + cl.z;
+      const r = cl.r || 10;
+      // Feather 7u for smooth blend into surrounding terrain
+      poiFlattens.push({ worldX, worldZ, radius: r, feather: 8, centerH: computePOICenterHeight(worldX, worldZ) });
+    }
+  }
   chunksByKey.clear(); chunksList=[];
   for(let r=minR; r<=maxR; r++){
     for(let c=minC; c<=maxC; c++){
@@ -174,6 +215,17 @@ export function ensureTerrain(squares){
 export function getTerrainHeight(wx,wz){
   const E=WORLD.ELEVATION;
   if(!E || !E.enabled) return 0;
+  // POI flatten fallback for outside baked chunks
+  let fallbackPOIH = null;
+  let fallbackPOIT = 0;
+  for (const poi of poiFlattens) {
+    const d = Math.hypot(wx - poi.worldX, wz - poi.worldZ);
+    if (d < poi.radius + poi.feather) {
+      const t = d <= poi.radius ? 1 : 1 - (d - poi.radius) / poi.feather;
+      const smooth = t*t*(3-2*t);
+      if (smooth > fallbackPOIT) { fallbackPOIT = smooth; fallbackPOIH = poi.centerH; }
+    }
+  }
   const col=Math.floor((wx+100)/200);
   const row=Math.floor((wz+100)/200);
   const key=`${col},${row}`;
@@ -191,6 +243,9 @@ export function getTerrainHeight(wx,wz){
     const blend = (frac*frac*(3-2*frac));
     const t = blend*E.terraceBlend + (1-E.terraceBlend);
     h = lerp(terrace, h, t*0.55 + 0.45);
+  }
+  if (fallbackPOIH !== null) {
+    h = lerp(h, fallbackPOIH, fallbackPOIT * 0.88);
   }
   if(bakedBounds){
     const eastInner = bakedBounds.maxX - E.borderWidth;
