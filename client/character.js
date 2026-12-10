@@ -139,6 +139,17 @@ const GEO = {
   breast: new THREE.BoxGeometry(0.22, 0.16, 0.10),
   maleJaw: new THREE.BoxGeometry(0.38, 0.13, 0.34),
   femaleJaw: new THREE.BoxGeometry(0.32, 0.10, 0.30),
+
+  // Catfolk / Werewolf
+  catEar: new THREE.ConeGeometry(0.065, 0.20, 4),
+  catEarInner: new THREE.ConeGeometry(0.038, 0.11, 4),
+  catTail: new THREE.CylinderGeometry(0.045, 0.030, 0.62, 6),
+  catTailTip: new THREE.ConeGeometry(0.038, 0.14, 5),
+  wolfEar: new THREE.ConeGeometry(0.062, 0.22, 4),
+  wolfSnout: new THREE.BoxGeometry(0.21, 0.13, 0.26),
+  wolfSnoutTip: new THREE.BoxGeometry(0.14, 0.08, 0.04),
+  wolfNose: new THREE.BoxGeometry(0.055, 0.035, 0.02),
+  wolfTail: new THREE.CylinderGeometry(0.075, 0.045, 0.52, 6),
   // Armor overlays shown only when equipped
   chestPlate: new THREE.BoxGeometry(0.72, 0.78, 0.46),
   chestTrim: new THREE.BoxGeometry(0.74, 0.14, 0.48),
@@ -537,7 +548,9 @@ function buildRaceExtraParts(extraParts, headGroup, skinMat, skinShadeMat, hairM
     parts.has('orcEars') ||
     parts.has('faeEars') ||
     parts.has('halflingEars') ||
-    parts.has('goblinEars');
+    parts.has('goblinEars') ||
+    parts.has('catEars') ||
+    parts.has('wolfEars');
 
   // Default small rounded/box ears for Human & Dwarf
   if (!hasCustomEars) {
@@ -715,6 +728,71 @@ function buildRaceExtraParts(extraParts, headGroup, skinMat, skinShadeMat, hairM
       tusk.rotation.z = sign * -0.14;
       tusk.castShadow = true;
       headGroup.add(tusk);
+    }
+  }
+
+  // Felin: upright triangular feline ears with soft inner tuft + whisker blush
+  if (parts.has('catEars')) {
+    for (const sign of [-1, 1]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(sign * 0.20, 0.24, -0.02);
+      const ear = new THREE.Mesh(GEO.catEar, skinMat);
+      ear.rotation.z = sign * -0.18;
+      ear.rotation.x = -0.15;
+      ear.castShadow = true;
+      pivot.add(ear);
+      const inner = new THREE.Mesh(GEO.catEarInner, skinShadeMat);
+      inner.position.set(0, -0.025, -0.035);
+      inner.rotation.z = sign * -0.18;
+      inner.rotation.x = -0.15;
+      pivot.add(inner);
+      headGroup.add(pivot);
+    }
+    // subtle feline nose + cheek whisker dots
+    const fNose = new THREE.Mesh(GEO.wolfNose, new THREE.MeshBasicMaterial({ color: '#4a2c22' }));
+    fNose.position.set(0, -0.075, -0.285);
+    headGroup.add(fNose);
+    for (const sign of [-1, 1]) {
+      for (const dy of [-0.06, -0.09]) {
+        const whisk = new THREE.Mesh(GEO.eyeGlint, new THREE.MeshBasicMaterial({ color: '#2b1e14', transparent: true, opacity: 0.75 }));
+        whisk.scale.set(1.2, 0.25, 0.5);
+        whisk.position.set(sign * 0.18, dy, -0.262);
+        headGroup.add(whisk);
+      }
+    }
+  }
+
+  // Werewolf: tall pointed wolf ears + heavy muzzle snout + fangs
+  if (parts.has('wolfEars')) {
+    for (const sign of [-1, 1]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(sign * 0.22, 0.22, 0.02);
+      pivot.rotation.y = sign * -0.18;
+      const ear = new THREE.Mesh(GEO.wolfEar, skinMat);
+      ear.rotation.z = sign * -0.12;
+      ear.castShadow = true;
+      pivot.add(ear);
+      headGroup.add(pivot);
+    }
+  }
+
+  if (parts.has('wolfSnout')) {
+    const snout = new THREE.Mesh(GEO.wolfSnout, skinMat);
+    snout.position.set(0, -0.095, -0.34);
+    snout.castShadow = true;
+    headGroup.add(snout);
+    const tip = new THREE.Mesh(GEO.wolfSnoutTip, skinShadeMat);
+    tip.position.set(0, -0.095, -0.46);
+    headGroup.add(tip);
+    const nose = new THREE.Mesh(GEO.wolfNose, new THREE.MeshBasicMaterial({ color: '#1a1a1e' }));
+    nose.position.set(0, -0.065, -0.485);
+    headGroup.add(nose);
+    for (const sign of [-1, 1]) {
+      const fang = new THREE.Mesh(GEO.goblinFang, SHARED_MAT.tusk);
+      fang.scale.set(0.9, 1.15, 0.9);
+      fang.position.set(sign * 0.075, -0.125, -0.39);
+      fang.rotation.x = 0.25;
+      headGroup.add(fang);
     }
   }
 
@@ -1632,6 +1710,44 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
   // Attach articulated wings for Fae / Dark Fae
   const wingPivots = buildRaceWings(raceSpec.extraParts, bodyRoot);
 
+  // Tails for Felin (lithe ringed cat tail) and Werewolf (bushy lupine tail)
+  let catTailPivot = null;
+  let wolfTailPivot = null;
+  if (raceSpec.extraParts.includes('catTail')) {
+    const tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.74, 0.28);
+    const tail = new THREE.Mesh(GEO.catTail, skinMat);
+    tail.position.set(0, -0.18, 0.14);
+    tail.rotation.x = 0.55;
+    tail.castShadow = true;
+    tailPivot.add(tail);
+    const tip = new THREE.Mesh(GEO.catTailTip, skinShadeMat);
+    tip.position.set(0, -0.45, 0.32);
+    tip.rotation.x = 0.55;
+    tailPivot.add(tip);
+    bodyRoot.add(tailPivot);
+    catTailPivot = tailPivot;
+    group.userData.catTailPivot = tailPivot;
+  }
+  if (raceSpec.extraParts.includes('wolfTail')) {
+    const tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.72, 0.32);
+    const tail = new THREE.Mesh(GEO.wolfTail, skinMat);
+    tail.position.set(0, -0.14, 0.08);
+    tail.rotation.x = 0.85;
+    tail.castShadow = true;
+    tailPivot.add(tail);
+    // darker tip
+    const tipA = new THREE.Mesh(GEO.catTailTip, skinShadeMat);
+    tipA.scale.set(1.4, 0.9, 1.4);
+    tipA.position.set(0, -0.34, 0.22);
+    tipA.rotation.x = 0.85;
+    tailPivot.add(tipA);
+    bodyRoot.add(tailPivot);
+    wolfTailPivot = tailPivot;
+    group.userData.wolfTailPivot = tailPivot;
+  }
+
   // Head group with proportion balance + race headScale (preserve race proportions when scaleMultiplier != 1)
   const baseScaleX = raceSpec.widthScale * buildSpec.scaleX * genderSpec.width;
   const baseScaleY = raceSpec.heightScale * buildSpec.scaleY * genderSpec.height;
@@ -1710,6 +1826,8 @@ export function createCharacterMesh(rawAppearance, rawClassId = DEFAULT_CLASS_ID
     capePivot,
     leftWingPivot: wingPivots ? wingPivots.leftWingPivot : null,
     rightWingPivot: wingPivots ? wingPivots.rightWingPivot : null,
+    catTailPivot,
+    wolfTailPivot,
     chestArmorGroup,
     briefsMesh,
     briefBandMesh,
@@ -1846,7 +1964,7 @@ export function animateCharacterMesh(mesh, dt, horizSpeed, jumpHeight, timeSec, 
   const rig = mesh?.userData?.rig;
   if (!rig) return;
 
-  const { bodyRoot, leftLeg, rightLeg, leftArm, rightArm, ponytailPivot, leftWingPivot, rightWingPivot } = rig;
+  const { bodyRoot, leftLeg, rightLeg, leftArm, rightArm, ponytailPivot, leftWingPivot, rightWingPivot, catTailPivot, wolfTailPivot } = rig;
 
   if (isDead) {
     const k = 1 - Math.exp(-10 * dt);
@@ -1934,6 +2052,20 @@ export function animateCharacterMesh(mesh, dt, horizSpeed, jumpHeight, timeSec, 
     const flap = Math.sin(timeSec * speedHz + rig.walkPhase) * amp;
     leftWingPivot.rotation.y = baseAngle + flap;
     rightWingPivot.rotation.y = -(baseAngle + flap);
+  }
+
+  // Subtle idle/run wag for Felin cat tail & Werewolf wolf tail
+  if (catTailPivot) {
+    const wagSpeed = isAirborne ? 3.0 : moveFactor > 0.06 ? 5.5 : 1.8;
+    const wagAmp = isAirborne ? 0.18 : moveFactor > 0.06 ? 0.42 : 0.22;
+    catTailPivot.rotation.y = Math.sin(timeSec * wagSpeed + rig.walkPhase * 0.4) * wagAmp;
+    catTailPivot.rotation.z = Math.sin(timeSec * wagSpeed * 0.7) * 0.12;
+  }
+  if (wolfTailPivot) {
+    const wagSpeed = isAirborne ? 2.6 : moveFactor > 0.06 ? 4.8 : 1.5;
+    const wagAmp = isAirborne ? 0.15 : moveFactor > 0.06 ? 0.35 : 0.18;
+    wolfTailPivot.rotation.y = Math.sin(timeSec * wagSpeed + rig.walkPhase * 0.35) * wagAmp;
+    wolfTailPivot.rotation.z = Math.sin(timeSec * wagSpeed * 0.6) * 0.10;
   }
 
   // Layer crisp weapon swing / bow draw / staff cast pulse over arm pose
