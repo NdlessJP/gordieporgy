@@ -24,6 +24,12 @@ export default {
   cliffColor: '#3a353b',
   paths: ['west', 'north'],
 
+  clearings: [
+    { x: 62, z: 62, r: 14 }, // Ashen Mire — mirrors Lilypond Hollow
+    { x: -62, z: 62, r: 13 }, // Cinderforge Ruin — mirrors Sunstone Ruin
+    { x: 48, z: -52, r: 12 }, // Brimstone Clearing — mirrors Petalfair
+  ],
+
   scenery: {
     exact: [
       // Rough dark iron-framed tents mirroring Meadow Camp (180° rotation)
@@ -55,13 +61,41 @@ export default {
       { kind: 'brazier', x: 10.2, z: -5.8 },
       { kind: 'brazier', x: -10.2, z: -5.8 },
 
-      // Glowing volcanic ember pits scattered around the outer ash wastes (clear of west/north roads)
-      { kind: 'ember_pit', x: 64, z: 64, radius: 6.2 },
+      // Glowing volcanic ember pits (relocated to avoid new POIs — still 6)
+      { kind: 'ember_pit', x: 52, z: 48, radius: 6.2 },
       { kind: 'ember_pit', x: -60, z: -46, radius: 7.0 },
       { kind: 'ember_pit', x: 58, z: -64, radius: 5.6 },
-      { kind: 'ember_pit', x: -64, z: 62, radius: 5.4 },
+      { kind: 'ember_pit', x: -52, z: 48, radius: 5.4 },
       { kind: 'ember_pit', x: -24, z: 56, radius: 4.8 },
       { kind: 'ember_pit', x: 26, z: -58, radius: 5.2 },
+
+      // --- POI 1: Ashen Mire (north-east, fishing + gathering — mirrors Lilypond) ---
+      { kind: 'murky_pool', x: 62, z: 62, radius: 10 },
+      { kind: 'dock', x: 62, z: 52, rot: -2.9 },
+      { kind: 'reeds', x: 54, z: 66, rot: -0.5, scale: 1.1 },
+      { kind: 'reeds', x: 70, z: 58, rot: 0.4, scale: 0.95 },
+      { kind: 'fishing_spot', x: 62, z: 62 },
+      { kind: 'fishing_spot', x: 56, z: 66 },
+      { kind: 'dry_bush', x: 52, z: 52, scale: 0.9 },
+      { kind: 'stump', x: 70, z: 68, scale: 1.0 },
+
+      // --- POI 2: Cinderforge Ruin (north-west, old forge foundation — mirrors Sunstone) ---
+      { kind: 'ruin_floor', x: -62, z: 62, radius: 13 },
+      { kind: 'ruin_pillar', x: -56, z: 68, rot: 0.2 },
+      { kind: 'ruin_pillar', x: -68, z: 56, rot: -0.15 },
+      { kind: 'ruin_wall', x: -62, z: 70, rot: -2.0 },
+      { kind: 'ruin_arch', x: -62, z: 54, rot: Math.PI },
+      { kind: 'ash_rock', x: -54, z: 62, rot: 0.4, scale: 1.1 },
+      { kind: 'crate', x: -66, z: 65, rot: 2.4, style: 'rough' },
+
+      // --- POI 3: Brimstone Clearing (south, overlook — mirrors Petalfair) ---
+      { kind: 'clearing_pad', x: 48, z: -52, radius: 9 },
+      { kind: 'field_stones', x: 48, z: -52, scale: 1.2 },
+      { kind: 'dry_bush', x: 44, z: -48, scale: 1.0 },
+      { kind: 'dry_bush', x: 52, z: -56, scale: 0.95 },
+      { kind: 'ash_rock', x: 56, z: -60, scale: 1.0 },
+      { kind: 'stump', x: 40, z: -54, scale: 0.9 },
+      { kind: 'brazier', x: 48, z: -44 },
 
       // --- Gathering nodes (Timbering & Mining) ---
       { kind: 'oak_tree', x: 44, z: 44, rot: 0.2 },
