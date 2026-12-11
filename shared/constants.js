@@ -666,7 +666,7 @@ export const RACES = {
     depthScale: 1.12,
     headScale: 1.06,
     extraParts: ['wolfEars', 'wolfSnout', 'wolfTail'],
-    bonus: { stat: 'maxHp', percent: 5, label: '+5% Max Health' },
+    bonus: { stat: 'damageReduction', percent: 5, label: '5% Less Damage Taken' },
     racialAbilityId: 'lunar_hunt',
     profile: {
       heightRange: '6\'4\" – 7\'6\"',
@@ -679,7 +679,7 @@ export const RACES = {
       startingCampId: 'cinder_camp',
       plannedCapital: 'Fanghollow',
       passives: [
-        { kind: 'combat', name: 'Lupine Vigor', summary: '+5% Max Health.', live: true },
+        { kind: 'combat', name: 'Lupine Hide', summary: '5% Less Damage Taken.', live: true },
         { kind: 'utility', name: 'Night Scent', summary: '+8% move speed outdoors at night while tracking prey.', live: false },
         { kind: 'profession', name: 'Beast Lore', summary: '+10% bonus components from beasts and tracking hunts.', live: false },
       ],
