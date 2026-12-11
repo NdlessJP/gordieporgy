@@ -20,8 +20,13 @@ export default {
   cliffColor: '#6f7e87',
   paths: ['north', 'east', 'south'],
 
-  // Keep the crossroads clearing & NW scout campfire open
-  clearings: [{ x: 0, z: 0, r: 17 }],
+  // Keep the crossroads clearing & POIs open
+  clearings: [
+    { x: 0, z: 0, r: 17 },
+    { x: -62, z: -62, r: 13 }, // Lilyglass Cove
+    { x: 62, z: -62, r: 13 }, // Sunken Shrine Ruin
+    { x: 56, z: 58, r: 12 }, // Willow Strand Overlook
+  ],
 
   scenery: {
     exact: [
@@ -77,6 +82,41 @@ export default {
       { kind: 'field_stones', x: 32, z: -18, rot: -0.4, scale: 1.0 },
       { kind: 'field_stones', x: -28, z: 60, rot: 0.1, scale: 1.0 },
 
+      // --- POI 1: Lilyglass Cove (north-west, secluded spring cove — fishing + herbing) ---
+      { kind: 'pond', x: -62, z: -62, radius: 10 },
+      { kind: 'dock', x: -62, z: -52, rot: 0 },
+      { kind: 'reeds', x: -54, z: -66, rot: 0.3, scale: 1.1 },
+      { kind: 'reeds', x: -70, z: -58, rot: -0.4, scale: 0.95 },
+      { kind: 'fishing_spot', x: -62, z: -62, rot: 0 },
+      { kind: 'fishing_spot', x: -56, z: -66, rot: 0 },
+      { kind: 'flower', x: -70, z: -68, rot: 0.2, scale: 1.15 },
+      { kind: 'flower', x: -52, z: -56, rot: -0.3, scale: 1.05 },
+      { kind: 'bush', x: -52, z: -52, scale: 0.9 },
+      { kind: 'lantern', x: -62, z: -52 },
+      { kind: 'crate', x: -58, z: -50, rot: 0.2, style: 'tidy', scale: 0.9 },
+
+      // --- POI 2: Sunken Shrine Ruin (north-east, old lakeside watchtower foundation) ---
+      { kind: 'ruin_floor', x: 62, z: -62, radius: 13 },
+      { kind: 'ruin_pillar', x: 56, z: -68, rot: 0.2, scale: 1.0 },
+      { kind: 'ruin_pillar', x: 68, z: -56, rot: -0.15, scale: 1.0 },
+      { kind: 'ruin_wall', x: 62, z: -70, rot: 1.1, scale: 1.0 },
+      { kind: 'ruin_arch', x: 62, z: -54, rot: 0, scale: 1.0 },
+      { kind: 'boulder', x: 54, z: -62, rot: 0.4, scale: 0.9 },
+      { kind: 'rock', x: 70, z: -62, rot: -0.2, scale: 1.0 },
+      { kind: 'crate', x: 66, z: -65, rot: -0.6, style: 'tidy', scale: 0.95 },
+      { kind: 'lantern', x: 62, z: -70, rot: 0 },
+
+      // --- POI 3: Willow Strand Overlook (south-east, breezy clearing with stones) ---
+      { kind: 'clearing_pad', x: 56, z: 58, radius: 9, color: '#6fc068' },
+      { kind: 'field_stones', x: 56, z: 58, scale: 1.2, rot: 0.15 },
+      { kind: 'tall_grass', x: 52, z: 54, scale: 1.15, rot: 0.2 },
+      { kind: 'tall_grass', x: 60, z: 62, scale: 1.05, rot: -0.3 },
+      { kind: 'flower', x: 56, z: 52, scale: 1.2, rot: 0.1 },
+      { kind: 'bush', x: 62, z: 54, scale: 0.95, rot: 0.1 },
+      { kind: 'rock', x: 64, z: 62, scale: 1.0, rot: -0.4 },
+      { kind: 'lantern', x: 56, z: 50, rot: 0 },
+      { kind: 'fallen_log', x: 48, z: 60, rot: -0.5, scale: 0.9 },
+
       // --- Gathering nodes (Timbering & Mining) ---
       { kind: 'oak_tree', x: 40, z: -40, rot: 0.2 },
       { kind: 'copper_vein', x: 60, z: -20, rot: 0.4 },
@@ -86,6 +126,8 @@ export default {
     scatter: [
       { kind: 'reeds', count: 28, minScale: 0.9, maxScale: 1.3, ringAround: { x: -42, z: 42, minR: 17.2, maxR: 20.5 } },
       { kind: 'reeds', count: 14, minScale: 0.85, maxScale: 1.25, ringAround: { x: 58, z: 58, minR: 9.5, maxR: 12.2 } },
+      // POI rings
+      { kind: 'reeds', count: 12, minScale: 0.85, maxScale: 1.15, ringAround: { x: -62, z: -62, minR: 9.5, maxR: 12.5 } },
       { kind: 'leafy_tree', count: 42, minScale: 0.9, maxScale: 1.45, minRadius: 22 },
       { kind: 'bush', count: 40, minScale: 0.75, maxScale: 1.35, minRadius: 20 },
       { kind: 'flower', count: 78, minScale: 0.85, maxScale: 1.35, minRadius: 15 },
