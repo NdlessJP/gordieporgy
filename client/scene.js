@@ -27,6 +27,11 @@ function flatMat(color, opts = {}) {
   });
 }
 
+// ── Wind & Atmosphere Helpers (cheap sine-wave foliage sway) ──
+// Reusable wind direction vector; gust varies slowly over ~25s
+const WIND = { dirX: 0.82, dirZ: 0.44, strength: 1.0 };
+
+
 // Reusable shared geometries for fast multi-square instantiation
 const GEO = {
   trunk: new THREE.CylinderGeometry(0.24, 0.42, 2.3, 6),
@@ -74,6 +79,10 @@ const GEO = {
   netPlane: new THREE.PlaneGeometry(1.6, 1.0),
   // Camp life
   anvilBlock: new THREE.BoxGeometry(0.6, 0.35, 0.38),
+  dustPuff: new THREE.SphereGeometry(0.18, 6, 6),
+  rippleRing: new THREE.RingGeometry(0.45, 0.62, 16),
+  sparkle: new THREE.OctahedronGeometry(0.08, 0),
+  telegraphRing: new THREE.RingGeometry(0.85, 1.05, 28),
   anvilHorn: new THREE.ConeGeometry(0.14, 0.32, 4),
   cookingPot: new THREE.CylinderGeometry(0.42, 0.36, 0.5, 10),
   potTripod: new THREE.CylinderGeometry(0.04, 0.04, 1.2, 4),
@@ -194,6 +203,13 @@ const MAT = {
   anvilDark: flatMat('#4a4f56', { roughness: 0.55, metalness: 0.35 }),
   potIron: flatMat('#3a3434', { roughness: 0.5, metalness: 0.5 }),
   potStew: flatMat('#6b4a2a', { roughness: 0.9 }),
+  dustMat: new THREE.MeshBasicMaterial({ color: '#d8c7a0', transparent: true, opacity: 0.0, depthWrite: false }),
+  rippleMat: new THREE.MeshBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false }),
+  sparkleMat: new THREE.MeshBasicMaterial({ color: '#ffe9a6', transparent: true, opacity: 0.9, depthWrite: false }),
+  telegraphRed: new THREE.MeshBasicMaterial({ color: '#ff3b30', transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }),
+  telegraphAmber: new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false }),
+  rimGlow: new THREE.MeshStandardMaterial({ color: '#88ffaa', emissive: '#22ff66', emissiveIntensity: 0.65, transparent: true, opacity: 0.9 }),
+  blobShadowMat: new THREE.MeshBasicMaterial({ color: '#0a0f14', transparent: true, opacity: 0.22, depthWrite: false }),
   dummyCloth: flatMat('#c2a878', { roughness: 0.95 }),
   dummyStraw: flatMat('#d9c08a', { roughness: 0.98 }),
   guardTabard: flatMat('#3a5ba8', { roughness: 0.85 }),
@@ -423,6 +439,9 @@ g.scale.setScalar(scale);
     b2.position.set(0.45, 0.3, 0.25);
     b2.scale.set(0.7, 0.55, 0.72);
     g.add(b1, b2);
+    g.userData.swayPhase = item.x * 0.31 + item.z * 0.19;
+    g.userData.swayAmp = 0.08 + Math.random()*0.05;
+    if (ctx && ctx.swayingFoliage) ctx.swayingFoliage.push(g);
     g.scale.setScalar(scale);
     return g;
   }
@@ -456,6 +475,9 @@ g.scale.setScalar(scale);
         g.add(tip);
       }
     }
+    g.userData.swayPhase = item.x*0.22+item.z*0.33;
+    g.userData.swayAmp = 0.09;
+    if (ctx && ctx.swayingFoliage) ctx.swayingFoliage.push(g);
     g.scale.setScalar(scale);
     return g;
   }
@@ -694,6 +716,12 @@ g.scale.setScalar(scale);
     innerFlame.scale.set(0.62, 0.82, 0.62);
     g.add(outerFlame, innerFlame);
     ctx.animatedFlames.push({ outer: outerFlame, inner: innerFlame, seed: item.x * 0.7 + item.z });
+    // Torch point light — warm, flickers, day/night controlled
+    const torchLight = new THREE.PointLight('#ff8c2a', 0, 18, 1.8);
+    torchLight.position.set(0, 0.9, 0);
+    torchLight.userData = { baseIntensity: 2.4, phase: item.x*0.7+item.z, kind: 'campfire' };
+    g.add(torchLight);
+    if (ctx && ctx.torchLights) ctx.torchLights.push(torchLight);
     g.scale.setScalar(scale);
     return g;
   }
@@ -803,6 +831,11 @@ g.scale.setScalar(scale);
     inner.scale.set(0.5, 0.55, 0.5);
     g.add(outer, inner);
     ctx.animatedFlames.push({ outer, inner, seed: item.x + item.z * 1.3 });
+    const bLight = new THREE.PointLight('#ff5a18', 0, 14, 2.0);
+    bLight.position.set(0, 1.55, 0);
+    bLight.userData = { baseIntensity: 1.8, phase: item.x*1.1+item.z*0.9, kind: 'brazier' };
+    g.add(bLight);
+    if (ctx && ctx.torchLights) ctx.torchLights.push(bLight);
     g.scale.setScalar(scale);
     return g;
   }
@@ -853,6 +886,8 @@ g.scale.setScalar(scale);
     water.position.y = 0.05;
     water.receiveShadow = true;
     g.add(water);
+    water.userData = { swayPhase: item.x*0.05+item.z*0.07, baseY: 0.05 };
+    if (ctx && ctx.animatedWater) ctx.animatedWater.push({ mesh: water, kind, phase: item.x*0.05+item.z*0.07, baseY: 0.05, mat: waterMat });
 
     if (kind === 'murky_pool') {
       // Subtle floating swamp algae patches
@@ -1038,6 +1073,9 @@ g.scale.setScalar(scale);
       blade.rotation.z = (Math.random() - 0.5) * 0.1;
       g.add(blade);
     }
+    g.userData.swayPhase = item.x * 0.43 + item.z*0.27;
+    g.userData.swayAmp = 0.12;
+    if (ctx && ctx.swayingFoliage) ctx.swayingFoliage.push(g);
     g.scale.setScalar(scale * 0.95);
     return g;
   }
@@ -1168,6 +1206,9 @@ g.scale.setScalar(scale);
     oar.rotation.y = 0.25;
     g.add(oar);
 
+    g.userData.bobPhase = item.x*0.31+item.z*0.47;
+    g.userData.baseY = 0;
+    if (ctx && ctx.floatingProps) ctx.floatingProps.push({ group: g, phase: g.userData.bobPhase, kind: 'boat' });
     g.scale.setScalar(scale);
     return g;
   }
@@ -1232,6 +1273,8 @@ g.scale.setScalar(scale);
       g.add(hoop);
     }
 
+    g.userData.bobPhase = item.x*0.22+item.z*0.18;
+    if (ctx && ctx.floatingProps) ctx.floatingProps.push({ group: g, phase: g.userData.bobPhase, kind: 'barrel' });
     g.scale.setScalar(scale);
     return g;
   }
@@ -1281,6 +1324,14 @@ g.scale.setScalar(scale);
     ring.position.y = 0.04;
     ring.visible = false;
     g.add(ring);
+    // Sparkle motes above harvestable canopy
+    for(let si=0; si<2; si++){
+      const sp = new THREE.Mesh(GEO.sparkle, MAT.sparkleMat.clone());
+      sp.position.set((Math.random()-0.5)*0.6, trunkH+0.9+Math.random()*0.4, (Math.random()-0.5)*0.6);
+      sp.userData = { phase: Math.random()*6.28, bobAmp: 0.15+Math.random()*0.1 };
+      g.add(sp);
+      if (ctx && ctx.sparkleNodes) ctx.sparkleNodes.push({ mesh: sp, phase: sp.userData.phase });
+    }
     // Invisible hitbox for raycasting (tall cylinder covering tree)
     const hitbox = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 4.8, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false, color: 0x00ff00 }));
     hitbox.position.y = 1.8;
@@ -1750,6 +1801,24 @@ export function createGameScene(container) {
   const skyColor = new THREE.Color('#8ecae6');
   scene.background = skyColor;
   scene.fog = new THREE.Fog('#a2d5eb', 135, 395);
+  // ── Day/Night Cycle State (20-min loop: 6min dawn, 8min day, 4min dusk, 2min night) ──
+  const DAY_NIGHT_DURATION = 1500; // 25 min in seconds
+  let dayNightClock = 320; // start mid-morning
+  const dayNightColors = {
+    dawnSky: new THREE.Color('#ffb27a'),
+    daySky: new THREE.Color('#8ecae6'),
+    duskSky: new THREE.Color('#6a4a7a'),
+    nightSky: new THREE.Color('#0e1a2e'),
+    dawnFog: new THREE.Color('#f0c8a0'),
+    dayFog: new THREE.Color('#a2d5eb'),
+    duskFog: new THREE.Color('#6b4d6e'),
+    nightFog: new THREE.Color('#1e2a3e'),
+    dawnSun: new THREE.Color('#ffb86a'),
+    daySun: new THREE.Color('#fff6dc'),
+    duskSun: new THREE.Color('#ff6a3a'),
+    nightSun: new THREE.Color('#3a4a6a'),
+  };
+
 
   const camera = new THREE.PerspectiveCamera(
     56,
@@ -1800,6 +1869,94 @@ export function createGameScene(container) {
   sun.shadow.normalBias = 0.03;
   scene.add(sun);
   scene.add(sun.target);
+  // Sun secondary fill for dusk
+  const moonLight = new THREE.DirectionalLight('#6a8ac2', 0.0);
+  moonLight.position.set(-38, 52, -28);
+  scene.add(moonLight);
+
+  // ── Ambient Zone Particles (dust/pollen/wisps) ──
+  const ambientGroup = new THREE.Group();
+  ambientGroup.name = 'ambient_particles';
+  scene.add(ambientGroup);
+  const ambientParticles = [];
+  const AMBIENT_COUNT = 180;
+  const rngAmbient = createRng(WORLD.SEED + 777);
+  const boundsAmbient = getWorldData().bounds || { minX: -100, maxX: 700, minZ: -100, maxZ: 700 };
+  for(let i=0;i<AMBIENT_COUNT;i++){
+    const isWisp = rngAmbient() < 0.18;
+    const isPollen = rngAmbient() < 0.35;
+    const geo = isWisp ? new THREE.OctahedronGeometry(0.14 + rngAmbient()*0.08, 0) : new THREE.SphereGeometry(isPollen?0.06:0.05, 4, 4);
+    const mat = new THREE.MeshBasicMaterial({
+      color: isWisp ? '#aaf0ff' : isPollen ? '#ffe9a6' : '#cbd5e1',
+      transparent: true, opacity: isWisp?0.45:0.18, depthWrite: false
+    });
+    const m = new THREE.Mesh(geo, mat);
+    const ax = boundsAmbient.minX + rngAmbient()*(boundsAmbient.maxX - boundsAmbient.minX);
+    const az = boundsAmbient.minZ + rngAmbient()*(boundsAmbient.maxZ - boundsAmbient.minZ);
+    m.position.set(ax, 1.2 + rngAmbient()*4.5, az);
+    m.userData = {
+      baseX: ax, baseZ: az,
+      driftX: (rngAmbient()-0.5)*0.6, driftZ: (rngAmbient()-0.5)*0.6,
+      riseSpeed: 0.15 + rngAmbient()*0.45,
+      twirlSpeed: (rngAmbient()-0.5)*1.2,
+      phase: rngAmbient()*Math.PI*2,
+      isWisp, isPollen,
+      baseOpacity: isWisp?0.45:0.18,
+    };
+    ambientGroup.add(m);
+    ambientParticles.push(m);
+  }
+  buildCtx.zoneParticles = ambientParticles;
+  buildCtx.ambientGroup = ambientGroup;
+  buildCtx.moonLight = moonLight;
+
+  // Footstep dust pool (reused)
+  const footstepPool = [];
+  const footstepGroup = new THREE.Group();
+  footstepGroup.name = 'footstep_fx';
+  scene.add(footstepGroup);
+  for(let i=0;i<20;i++){
+    const d = new THREE.Mesh(new THREE.SphereGeometry(0.22, 5, 5), new THREE.MeshBasicMaterial({ color: '#c2b8a0', transparent: true, opacity: 0, depthWrite: false }));
+    d.visible = false;
+    footstepGroup.add(d);
+    footstepPool.push({ mesh: d, life: 0, active: false });
+  }
+  buildCtx.footstepPool = footstepPool;
+
+  // Ripple pool
+  const ripplePool = [];
+  const rippleGroup = new THREE.Group();
+  rippleGroup.name = 'ripple_fx';
+  scene.add(rippleGroup);
+  for(let i=0;i<12;i++){
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.45, 16), new THREE.MeshBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+    r.rotation.x = -Math.PI/2;
+    r.visible = false;
+    rippleGroup.add(r);
+    ripplePool.push({ mesh: r, life: 0, active: false });
+  }
+  buildCtx.ripplePool = ripplePool;
+
+  // Telegraph pool (ground warning decals)
+  const telegraphGroup = new THREE.Group();
+  telegraphGroup.name = 'telegraphs';
+  scene.add(telegraphGroup);
+  const telegraphPool = [];
+  for(let i=0;i<10;i++){
+    const t = new THREE.Group();
+    const outer = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 28), new THREE.MeshBasicMaterial({ color: '#ff3b30', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+    outer.rotation.x = -Math.PI/2;
+    t.add(outer);
+    const inner = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.62, 20), new THREE.MeshBasicMaterial({ color: '#ff6b35', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+    inner.rotation.x = -Math.PI/2;
+    inner.position.y = 0.02;
+    t.add(inner);
+    t.visible = false;
+    telegraphGroup.add(t);
+    telegraphPool.push({ group: t, outer, inner, life: 0, maxLife: 1, active: false });
+  }
+  buildCtx.telegraphPool = telegraphPool;
+
 
   // ground skirt removed — was flat green plane extending past world border (-0.35) and covering deformed terrain valleys
   const { bounds } = worldData;
@@ -1820,6 +1977,13 @@ export function createGameScene(container) {
     gatheringNodes: [],
     animatedGlowHerbs: [],
     animatedRunes: [],
+    swayingFoliage: [],
+    animatedWater: [],
+    floatingProps: [],
+    torchLights: [],
+    sparkleNodes: [],
+    zoneParticles: [],
+    blobShadows: [],
   };
 
   for (const sq of worldData.squares) {
@@ -2249,7 +2413,182 @@ export function createGameScene(container) {
       }
     }
 
+    // ── 1. Wind sway for foliage & grass (cheap sine-wave rotation) ──
+    const windGust = Math.sin(timeSec * 0.32) * 0.35 + Math.sin(timeSec * 0.72 + 1.4) * 0.22;
+    const windNow = 0.85 + windGust;
+    for (const g of (buildCtx.swayingFoliage || [])) {
+      const amp = g.userData.swayAmp || 0.06;
+      const phase = g.userData.swayPhase || 0;
+      const swayZ = Math.sin(timeSec * 0.9 + phase) * amp * windNow;
+      const swayX = Math.cos(timeSec * 0.52 + phase * 1.3) * amp * 0.6 * windNow;
+      g.rotation.z = swayZ;
+      g.rotation.x = swayX;
+      // also gently rustle child leaf puffs for extra parallax
+      if (g.children.length > 3) {
+        for (let i=1;i<g.children.length;i++){
+          const ch = g.children[i];
+          if (!ch.isMesh) continue;
+          ch.rotation.z = Math.sin(timeSec * 1.4 + phase + i) * 0.04;
+        }
+      }
+    }
+
+    // ── Animated water: subtle bob + UV shimmer via opacity/color ──
+    for (const w of (buildCtx.animatedWater || [])) {
+      w.mesh.position.y = w.baseY + Math.sin(timeSec * 0.9 + w.phase) * 0.04;
+      // day-dependent shimmer: brighter at noon, darker at dusk
+      const shimmer = 0.5 + Math.sin(timeSec * 1.7 + w.phase) * 0.12;
+      if (w.mat && w.mat.color) {
+        w.mat.emissiveIntensity = shimmer * 0.08;
+      }
+    }
+    // Bobbing floating props (boats/barrels)
+    for (const fp of (buildCtx.floatingProps || [])) {
+      fp.group.position.y = (fp.group.userData.baseY || 0) + Math.sin(timeSec * 1.05 + fp.phase) * 0.08 + Math.cos(timeSec * 0.62 + fp.phase*1.4) * 0.03;
+      fp.group.rotation.z = Math.sin(timeSec * 0.75 + fp.phase) * 0.035;
+      fp.group.rotation.x = Math.cos(timeSec * 0.62 + fp.phase) * 0.025;
+    }
+    // Sparkle motes on harvestables
+    for (const sp of (buildCtx.sparkleNodes || [])) {
+      sp.mesh.rotation.y += dt * 1.8;
+      sp.mesh.position.y += Math.sin(timeSec * 2.4 + sp.phase) * dt * 0.08;
+      const scl = 0.85 + Math.sin(timeSec * 3.2 + sp.phase) * 0.25;
+      sp.mesh.scale.setScalar(scl);
+      sp.mesh.material.opacity = 0.55 + Math.sin(timeSec * 2.2 + sp.phase) * 0.35;
+    }
+
+    // ── Day/Night cycle (25-min loop) ──
+    dayNightClock = (dayNightClock + dt) % DAY_NIGHT_DURATION;
+    const dnPhase = dayNightClock / DAY_NIGHT_DURATION; // 0..1
+    // Map phase: 0-0.25 dawn, 0.25-0.65 day, 0.65-0.85 dusk, 0.85-1 night
+    let sunIntensity, skyCol, fogCol, fogNear, fogFar, hemiIntensity;
+    let isNight = false, duskFactor = 0, dawnFactor = 0;
+    if (dnPhase < 0.25) {
+      const t = dnPhase / 0.25;
+      dawnFactor = 1 - t;
+      sunIntensity = 0.55 + t * 0.93;
+      skyCol = new THREE.Color().lerpColors(dayNightColors.dawnSky, dayNightColors.daySky, t);
+      fogCol = new THREE.Color().lerpColors(dayNightColors.dawnFog, dayNightColors.dayFog, t);
+      fogNear = 135 + t*10; fogFar = 395 + t*15;
+      hemiIntensity = 0.55 + t*0.37;
+    } else if (dnPhase < 0.65) {
+      const t = (dnPhase - 0.25) / 0.40;
+      sunIntensity = 1.48 - t*0.05;
+      skyCol = dayNightColors.daySky.clone();
+      fogCol = dayNightColors.dayFog.clone();
+      fogNear = 145; fogFar = 410;
+      hemiIntensity = 0.92 - t*0.04;
+    } else if (dnPhase < 0.85) {
+      const t = (dnPhase - 0.65) / 0.20;
+      duskFactor = t;
+      sunIntensity = 1.43 - t*0.75;
+      skyCol = new THREE.Color().lerpColors(dayNightColors.daySky, dayNightColors.duskSky, t);
+      fogCol = new THREE.Color().lerpColors(dayNightColors.dayFog, dayNightColors.duskFog, t);
+      fogNear = 145 - t*15; fogFar = 410 - t*60;
+      hemiIntensity = 0.88 - t*0.22;
+    } else {
+      const t = (dnPhase - 0.85) / 0.15;
+      isNight = true;
+      sunIntensity = 0.68 - t*0.28;
+      skyCol = new THREE.Color().lerpColors(dayNightColors.duskSky, dayNightColors.nightSky, t);
+      fogCol = new THREE.Color().lerpColors(dayNightColors.duskFog, dayNightColors.nightFog, t);
+      fogNear = 130 - t*18; fogFar = 350 - t*45;
+      hemiIntensity = 0.66 - t*0.22;
+    }
+    scene.background.copy(skyCol);
+    scene.fog.color.copy(fogCol);
+    scene.fog.near = fogNear;
+    scene.fog.far = fogFar;
+    sun.intensity = sunIntensity;
+    sun.color.copy(dnPhase < 0.25 ? new THREE.Color().lerpColors(dayNightColors.dawnSun, dayNightColors.daySun, dnPhase/0.25) : dnPhase < 0.65 ? dayNightColors.daySun : dnPhase < 0.85 ? new THREE.Color().lerpColors(dayNightColors.daySun, dayNightColors.duskSun, (dnPhase-0.65)/0.20) : new THREE.Color().lerpColors(dayNightColors.duskSun, dayNightColors.nightSun, (dnPhase-0.85)/0.15));
+    hemi.color.copy(skyCol.clone().lerp(new THREE.Color('#ffffff'), 0.15));
+    hemi.groundColor.copy(fogCol.clone().multiplyScalar(0.62));
+    hemi.intensity = hemiIntensity;
+    moonLight.intensity = isNight ? 0.55 + Math.sin(timeSec*0.5)*0.05 : duskFactor*0.25;
+    // Torch point lights: visible only at dusk/night/dawn, flicker intensity
+    const nightFactor = isNight ? 1.0 : duskFactor*0.85 + dawnFactor*0.6;
+    for (const tl of (buildCtx.torchLights || [])) {
+      const base = tl.userData.baseIntensity || 2.0;
+      const flick = Math.sin(timeSec*11.5 + tl.userData.phase)*0.18 + Math.cos(timeSec*7.3 + tl.userData.phase*1.3)*0.11;
+      tl.intensity = nightFactor > 0.01 ? (base + flick) * Math.max(0.15, nightFactor) : 0;
+      tl.distance = 14 + flick*1.5;
+      // warm color shift with flicker
+      tl.color.setHSL(0.065 + flick*0.015, 1.0, 0.58);
+    }
+    // Clouds tint with sky
+    for (const c of clouds) {
+      c.group.children.forEach(ch => {
+        if (ch.isMesh) ch.material.color.copy(skyCol.clone().lerp(new THREE.Color('#ffffff'), isNight ? 0.12 : 0.55));
+      });
+    }
+
+    // ── Ambient zone particles (dust/pollen/wisps) ──
+    for (const pm of (buildCtx.zoneParticles || [])) {
+      pm.position.y += pm.userData.riseSpeed * dt;
+      pm.position.x += pm.userData.driftX * dt;
+      pm.position.z += pm.userData.driftZ * dt;
+      pm.rotation.y += pm.userData.twirlSpeed * dt;
+      if (pm.userData.isWisp) pm.rotation.x += dt * 0.9;
+      // recycle when too high or drifted far
+      if (pm.position.y > 7.5) {
+        pm.position.y = 0.6 + Math.random()*0.8;
+        pm.position.x = pm.userData.baseX + (Math.random()-0.5)*8;
+        pm.position.z = pm.userData.baseZ + (Math.random()-0.5)*8;
+      }
+      // fade with distance to focus (soft LOD)
+      const d = Math.hypot(pm.position.x - focusX, pm.position.z - focusZ);
+      const fade = d > 85 ? 1 - Math.min(1, (d-85)/45) : 1;
+      pm.material.opacity = pm.userData.baseOpacity * fade * (0.7 + Math.sin(timeSec*1.2 + pm.userData.phase)*0.3);
+      // wisp emissive pulse
+      if (pm.userData.isWisp) {
+        pm.scale.setScalar(0.85 + Math.sin(timeSec*2.8 + pm.userData.phase)*0.25);
+      }
+    }
+
+    // ── Footstep / ripple / telegraph tick ──
+    for (const fp of (buildCtx.footstepPool || [])) {
+      if (!fp.active) continue;
+      fp.life += dt;
+      const t = fp.life / fp.maxLife;
+      fp.mesh.position.y += dt * 0.55;
+      fp.mesh.scale.setScalar(1 + t*1.2);
+      fp.mesh.material.opacity = (1 - t) * 0.32;
+      if (fp.life >= fp.maxLife) { fp.active = false; fp.mesh.visible = false; }
+    }
+    for (const rp of (buildCtx.ripplePool || [])) {
+      if (!rp.active) continue;
+      rp.life += dt;
+      const t = rp.life / rp.maxLife;
+      rp.mesh.scale.setScalar(1 + t*2.8);
+      rp.mesh.material.opacity = (1 - t) * 0.45;
+      rp.mesh.position.y = getGroundHeight(rp.mesh.position.x, rp.mesh.position.z) + 0.06;
+      if (rp.life >= rp.maxLife) { rp.active = false; rp.mesh.visible = false; }
+    }
+    for (const tg of (buildCtx.telegraphPool || [])) {
+      if (!tg.active) continue;
+      tg.life += dt;
+      const t = tg.life / tg.maxLife;
+      const grow = 0.85 + t*0.35;
+      tg.group.scale.setScalar(grow);
+      tg.outer.material.opacity = (1 - t) * 0.55;
+      tg.inner.material.opacity = (1 - t) * 0.42;
+      tg.group.rotation.y = timeSec * 0.9;
+      if (tg.life >= tg.maxLife) { tg.active = false; tg.group.visible = false; }
+    }
+
     // Soft breathing opacity on team safe-zone boundary rings
+    // Blob shadows follow targets just above ground
+    for (const bs of (buildCtx.blobShadows || [])) {
+      const tgt = bs.userData.target;
+      if (!tgt || !tgt.position) continue;
+      const bx = tgt.position.x, bz = tgt.position.z;
+      const gh2 = (()=>{ try{ return getGroundHeight(bx,bz);}catch(_){return 0;}})();
+      bs.position.set(bx, gh2 + 0.025, bz);
+      try{ const n=getGroundNormal(bx,bz); if(n){ const tgtN=new THREE.Vector3(n.x,n.y,n.z); bs.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), tgtN);} }catch(_){}
+      const dist = Math.hypot(bx - focusX, bz - focusZ);
+      bs.material.opacity = dist>70 ? 0 : 0.42 * (1 - Math.min(1, tgt.position.y/3));
+      bs.visible = bs.material.opacity > 0.02;
+    }
     for (const sr of buildCtx.safeZoneRings) {
       sr.mat.opacity = 0.25 + Math.sin(timeSec * 2.1 + sr.phase) * 0.07;
     }
@@ -2274,7 +2613,9 @@ export function createGameScene(container) {
 
     if (targetRing.visible) {
       targetRing.rotation.z = timeSec * 1.1;
+      targetRingInner.rotation.z = -timeSec * 1.35;
       targetRingMat.opacity = 0.68 + Math.sin(timeSec * 5.0) * 0.18;
+      targetRingInner.material.opacity = 0.55 + Math.sin(timeSec * 3.8) * 0.18;
     }
 
     // ── Camp life tick ── (guarded: never let camp-life throw kill the frame)
@@ -2497,14 +2838,22 @@ export function createGameScene(container) {
     sun.position.set(snapX + 42, 68, snapZ + 34);
   }
 
+  // Enhanced combat decal: double rotating rings for selected target
+  const targetRingInner = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 24), new THREE.MeshBasicMaterial({ color: '#ffd166', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+  targetRingInner.rotation.x = -Math.PI/2;
+  targetRingInner.position.y = 0.055;
+  targetRing.add(targetRingInner);
+
   function setTargetRing(visible, x = 0, z = 0, radius = 1.0, colorHex = '#ff5c5c', rearArc = null) {
     targetRing.visible = Boolean(visible);
+    targetRingInner.visible = Boolean(visible);
     if (visible) {
       const gh = (() => { try { return getGroundHeight(x, z); } catch (_) { return 0; } })();
       const gn = (() => { try { return getGroundNormal(x, z); } catch (_) { return null; } })();
       targetRing.position.set(x, gh + 0.06, z);
       targetRing.scale.setScalar(radius);
       targetRingMat.color.set(colorHex);
+      targetRingInner.material.color.set(colorHex);
       // Tilt ring to slope so it sits flush on inclines instead of hovering on one side
       if (gn && Number.isFinite(gn.x)) {
         const n = new THREE.Vector3(gn.x, gn.y, gn.z).normalize();
@@ -2541,6 +2890,68 @@ export function createGameScene(container) {
     distanceCullingEnabled = Boolean(enabled);
   }
 
+  function spawnFootstepDust(x, z, kind='dust') {
+    for (const fp of (buildCtx.footstepPool || [])) {
+      if (!fp.active) {
+        const gh = (()=>{ try{ return getGroundHeight(x,z);}catch(_){return 0;}})();
+        fp.mesh.position.set(x + (Math.random()-0.5)*0.35, gh+0.08, z + (Math.random()-0.5)*0.35);
+        fp.mesh.material.color.set(kind==='dust' ? '#c2b8a0' : '#a8c0d8');
+        fp.mesh.visible = true; fp.mesh.material.opacity = 0.32; fp.mesh.scale.setScalar(0.7);
+        fp.life = 0; fp.maxLife = 0.55 + Math.random()*0.2; fp.active = true;
+        break;
+      }
+    }
+  }
+  function spawnRipple(x, z) {
+    for (const rp of (buildCtx.ripplePool || [])) {
+      if (!rp.active) {
+        const gh = (()=>{ try{ return getGroundHeight(x,z);}catch(_){return 0;}})();
+        rp.mesh.position.set(x, gh+0.06, z);
+        try{ const n=getGroundNormal(x,z); if(n){ const tgt=new THREE.Vector3(n.x,n.y,n.z); rp.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), tgt);} }catch(_){}
+        rp.mesh.visible = true; rp.mesh.material.opacity = 0.45; rp.mesh.scale.setScalar(0.6);
+        rp.life = 0; rp.maxLife = 1.0; rp.active = true;
+        break;
+      }
+    }
+  }
+  function spawnTelegraph(x, z, radius=3.0, duration=1.2, colorHex='#ff3b30') {
+    for (const tg of (buildCtx.telegraphPool || [])) {
+      if (!tg.active) {
+        const gh = (()=>{ try{ return getGroundHeight(x,z);}catch(_){return 0;}})();
+        tg.group.position.set(x, gh+0.05, z);
+        try{ const n=getGroundNormal(x,z); if(n){ const tgt=new THREE.Vector3(n.x,n.y,n.z); tg.group.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), tgt);} }catch(_){}
+        tg.group.scale.setScalar(radius / 1.0);
+        tg.outer.material.color.set(colorHex);
+        tg.inner.material.color.set(colorHex);
+        tg.group.visible = true;
+        tg.life = 0; tg.maxLife = duration; tg.active = true;
+        return tg;
+      }
+    }
+    return null;
+  }
+  function addBlobShadow(target, radius=0.65) {
+    const m = new THREE.Mesh(GEO.blobShadow || new THREE.CircleGeometry(radius, 16), MAT.blobShadowMat.clone());
+    m.rotation.x = -Math.PI/2;
+    m.userData = { target, radius };
+    scene.add(m);
+    buildCtx.blobShadows.push(m);
+    return m;
+  }
+  function removeBlobShadow(mesh) {
+    const idx = buildCtx.blobShadows.indexOf(mesh);
+    if (idx>=0) buildCtx.blobShadows.splice(idx,1);
+    scene.remove(mesh);
+    try{ mesh.material.dispose(); }catch(_){}
+  }
+  function getDayNightFactor() {
+    const t = (dayNightClock / DAY_NIGHT_DURATION);
+    if (t < 0.25) return 0.3 + t/0.25*0.7;
+    if (t < 0.65) return 1.0;
+    if (t < 0.85) return 1.0 - (t-0.65)/0.20*0.6;
+    return 0.4 - (t-0.85)/0.15*0.1;
+  }
+
   return {
     scene,
     camera,
@@ -2558,6 +2969,12 @@ export function createGameScene(container) {
     setDistanceCulling,
     setTargetRing,
     updateEnvironment,
+    spawnFootstepDust,
+    spawnRipple,
+    spawnTelegraph,
+    getDayNightFactor,
+    addBlobShadow,
+    removeBlobShadow,
     isContextLost() {
       return contextLost;
     },

@@ -1688,6 +1688,8 @@ function updateFlightHUD(orbit) {
 }
 let tickAccumulator = 0;
 let camTarget = { x: 0, y: 1.65, z: 0 };
+let footstepAccum = 0;
+let lastFootstepPos = { x: 0, z: 0 };
 
 function getLocalMoveOptions() {
   // Mirror server: gathering/fishing freezes movement/turning/flight deterministically
@@ -3451,7 +3453,7 @@ const network = createNetworkClient({
         }
       }
       vfx.spawnAbilityEvent(evt);
-    } else if (evt.kind === 'cast_start') {
+    } else if (evt.kind === 'cast_start' && !evt.monsterId) {
       const dur = Math.max(150, Number(evt.durationMs) || 1000);
       if (evt.casterId === localId) {
         localCast = {
@@ -3509,6 +3511,13 @@ const network = createNetworkClient({
         }
         showProcBanner(`${evt.label} — ${evt.banner || 'Empowered!'}`, evt.color || '#fde68a');
       }
+    } else if (evt.kind === 'cast_start' && evt.monsterId) {
+      // Monster telegraph: red warning before special
+      const telRadius = (evt.radius || 4.5);
+      const telDur = Math.max(0.6, (evt.durationMs||800)/1000*0.85);
+      const telColor = evt.color || '#ff3b30';
+      if (world.spawnTelegraph) world.spawnTelegraph(evt.fromX||evt.x||0, evt.fromZ||evt.z||0, telRadius, telDur, telColor);
+      else if (vfx.spawnTelegraph) vfx.spawnTelegraph(evt.fromX||evt.x||0, evt.fromZ||evt.z||0, telRadius, telDur, telColor);
     } else if (evt.kind === 'monster_spell') {
       const m = monsterEntities.get(evt.monsterId);
       if (m) {
@@ -4318,6 +4327,9 @@ function animate(nowMs) {
         : 0;
     lastLocalYawForBank = localEnt.renderYaw;
 
+    if (!localEnt._blobShadow && world.addBlobShadow) {
+      try { localEnt._blobShadow = world.addBlobShadow(localEnt.character.mesh || localEnt.character.group || { position: { x: lx, y: ly, z: lz }}, 0.58); } catch(_){}
+    }
     localEnt.character.setFirstPerson(orbit.isFirstPerson);
     localEnt.character.setTransform(lx, ly, lz, localEnt.renderYaw);
     localEnt.character.setFlightPose(
@@ -4329,6 +4341,31 @@ function animate(nowMs) {
       timeSec,
     );
     localEnt.character.updateAnimation(dt, localEnt.speed, ly, timeSec, localEnt.dead);
+    // Footstep dust & water ripples (cheap, triggered by speed)
+    if (!localEnt.dead && localEnt.speed > 2.2 && predicted.flightMode === 0 && ly < 0.5) {
+      footstepAccum += dt * localEnt.speed * 0.55;
+      if (footstepAccum > 0.32) {
+        footstepAccum = 0;
+        const isWater = (()=>{ try{ const sq=getSquareAt(lx,lz,world.worldData); if(!sq) return false; for(const wp of sq.waterPools||[]) if(Math.hypot(wp.x-(lx-sq.centerX), wp.z-(lz-sq.centerZ)) < wp.r+1.5) return true; }catch(_){} return false; })();
+        if (isWater && world.spawnRipple) world.spawnRipple(lx, lz);
+        else if (world.spawnFootstepDust) world.spawnFootstepDust(lx, lz, 'dust');
+        else if (vfx && vfx.spawnDustPuff) vfx.spawnDustPuff(lx, lz, 'dust');
+      }
+    }
+    // Sparkle highlight for nearby interactables within 6m (harvestables)
+    if (world.gatheringNodes && timeSec % 1.2 < dt) {
+      for (const gn of world.gatheringNodes) {
+        const d = Math.hypot(gn.position.x - lx, gn.position.z - lz);
+        if (d < 8 && gn.userData && gn.userData.isGatheringNode && !gn.userData._sparkled) {
+          gn.userData._sparkled = true;
+          setTimeout(()=>{ if(gn.userData) gn.userData._sparkled=false; }, 2500+Math.random()*1200);
+          if (vfx && vfx.spawnSparkles) {
+            const col = gn.userData.nodeKind && gn.userData.nodeKind.includes('vein') ? '#7dd3fc' : '#86efac';
+            vfx.spawnSparkles(gn.position.x, gn.position.z, col, 2);
+          }
+        }
+      }
+    }
 
     focusX = lx;
     focusZ = lz;

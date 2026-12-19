@@ -48,32 +48,46 @@ const SLASH_GEO = new THREE.RingGeometry(1.15, 2.35, 14, 1, -Math.PI * 0.42, Mat
 
 function makeFloatingTextSprite(text, kind) {
   const canvas = document.createElement('canvas');
-  canvas.width = 340;
-  canvas.height = 80;
+  canvas.width = 380;
+  canvas.height = 96;
   const ctx = canvas.getContext('2d');
 
   const isStatus = kind === 'status' || kind === 'buff' || kind === 'proc' || kind === 'interrupt';
   const isBig = kind === 'crit' || kind === 'interrupt';
-  const fontSize = isBig ? 34 : isStatus ? 26 : 36;
-  ctx.font = `800 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
+  const isXp = kind === 'xp';
+  const fontSize = isBig ? 36 : isStatus ? 26 : isXp ? 30 : 34;
+  const fontWeight = isBig ? 900 : 800;
+  ctx.font = `${fontWeight} ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
   let color = '#ffe58f';
   if (kind === 'damage') color = '#ff6b6b';
-  else if (kind === 'crit') color = '#ffe066';
+  else if (kind === 'crit') color = '#ffd43b';
   else if (kind === 'heal') color = '#5ee68a';
   else if (kind === 'mana') color = '#6be4ff';
   else if (kind === 'buff') color = '#8ad6ff';
   else if (kind === 'proc') color = '#fff099';
   else if (kind === 'interrupt') color = '#67e8f9';
   else if (kind === 'status') color = '#ffd166';
+  else if (kind === 'xp') color = '#a78bfa';
+  else if (kind === 'gold') color = '#facc15';
 
-  ctx.lineWidth = 7;
-  ctx.strokeStyle = 'rgba(10, 14, 20, 0.9)';
+  // crisp double-outline for readability at distance
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(8, 12, 18, 0.96)';
+  ctx.strokeText(text, canvas.width / 2, canvas.height / 2);
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = 'rgba(40, 30, 10, 0.45)';
   ctx.strokeText(text, canvas.width / 2, canvas.height / 2);
   ctx.fillStyle = color;
   ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+  // subtle inner highlight for pop
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `${fontWeight} ${fontSize*0.92}px Inter, sans-serif`;
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2 - fontSize*0.08);
+  ctx.globalAlpha = 1.0;
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -135,18 +149,26 @@ export function createVfxManager(parentGroup) {
   function spawnFloatingText(x, z, text, kind = 'damage', baseY = 2.2) {
     const jitterX = (Math.random() - 0.5) * 0.7;
     const jitterZ = (Math.random() - 0.5) * 0.7;
-    // Anchor floating text to terrain height so it doesn't hover in valleys/hover on hills.
     const baseGh = gh(x, z);
     const absBaseY = baseGh + baseY;
     const { sprite, texture, material } = makeFloatingTextSprite(text, kind);
     sprite.position.set(x + jitterX, absBaseY, z + jitterZ);
-
+    const isBig = kind === 'crit' || kind === 'interrupt';
+    sprite.scale.set(isBig ? 2.45 : 1.95, isBig ? 0.58 : 0.46, 1);
+    // pop scale at spawn
+    const baseScale = sprite.scale.clone();
+    sprite.scale.set(baseScale.x*0.45, baseScale.y*0.45, 1);
     pushEffect(
       sprite,
-      0.95,
+      1.05,
       (t) => {
-        sprite.position.y = absBaseY + t * 1.45;
-        material.opacity = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
+        // pop in first 12% then drift
+        const pop = t < 0.12 ? (0.45 + t/0.12*0.55) : 1.0;
+        const sway = Math.sin(t*6.28)*0.04*(1-t);
+        sprite.position.y = absBaseY + t * 1.55 + Math.sin(t*Math.PI)*0.12;
+        sprite.position.x = x + jitterX + sway;
+        sprite.scale.set(baseScale.x*pop, baseScale.y*pop, 1);
+        material.opacity = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
       },
       [texture, material],
     );
@@ -588,10 +610,102 @@ export function createVfxManager(parentGroup) {
     }
   }
 
+  function spawnTelegraph(x, z, radius, duration=1.1, color='#ff3b30') {
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(radius*0.82, radius, 28), mat);
+    ring.position.set(x, gh(x,z)+0.055, z);
+    alignToGround(ring, x, z);
+    const innerMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false });
+    const inner = new THREE.Mesh(new THREE.CircleGeometry(radius*0.82, 20), innerMat);
+    inner.position.set(x, gh(x,z)+0.052, z);
+    alignToGround(inner, x, z);
+    const grp = new THREE.Group();
+    grp.add(ring); grp.add(inner);
+    // pulsing warning ticks
+    pushEffect(grp, duration, (t)=>{
+      const pulse = 0.85 + Math.sin(t*12)*0.15;
+      ring.scale.setScalar(pulse);
+      mat.opacity = (0.55 - t*0.35) * (0.7 + Math.sin(t*18)*0.25);
+      innerMat.opacity = (0.28 - t*0.18);
+      if (t>0.85) { mat.opacity *= (1 - (t-0.85)/0.15); }
+    }, [mat, innerMat]);
+    // outer expand at detonation
+    if (duration > 0.8) {
+      setTimeout(()=>{
+        const burstMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+        const burst = new THREE.Mesh(new THREE.RingGeometry(radius, radius*1.25, 24), burstMat);
+        burst.position.set(x, gh(x,z)+0.08, z);
+        alignToGround(burst, x, z);
+        pushEffect(burst, 0.38, (bt)=>{
+          burst.scale.setScalar(0.9+bt*0.45);
+          burstMat.opacity = (1-bt)*0.55;
+        }, [burstMat]);
+      }, Math.max(0, (duration-0.2)*1000));
+    }
+  }
+
+  function spawnDustPuff(x, z, kind='dust') {
+    const col = kind==='dust' ? '#d8c9a8' : '#8fbcd4';
+    for(let i=0;i<3;i++){
+      const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.28, depthWrite: false });
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.14+Math.random()*0.09, 6, 6), mat);
+      puff.position.set(x+(Math.random()-0.5)*0.5, gh(x,z)+0.1+Math.random()*0.12, z+(Math.random()-0.5)*0.5);
+      const vx=(Math.random()-0.5)*0.9, vz=(Math.random()-0.5)*0.9;
+      pushEffect(puff, 0.55+Math.random()*0.18, (t,dt)=>{
+        puff.position.x += vx*dt;
+        puff.position.z += vz*dt;
+        puff.position.y += dt*0.7;
+        puff.scale.setScalar(1+t*1.6);
+        mat.opacity = (1-t)*0.28;
+      }, [mat]);
+    }
+  }
+
+  function spawnRipple(x, z) {
+    const mat = new THREE.MeshBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.55, 18), mat);
+    ring.position.set(x, gh(x,z)+0.045, z);
+    alignToGround(ring, x, z);
+    pushEffect(ring, 1.0, (t)=>{
+      ring.scale.setScalar(1+t*2.6);
+      mat.opacity = (1-t)*0.45;
+    }, [mat]);
+    const innerMat = new THREE.MeshBasicMaterial({ color: '#bae6fd', transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
+    const inner = new THREE.Mesh(new THREE.CircleGeometry(0.32, 14), innerMat);
+    inner.position.set(x, gh(x,z)+0.042, z);
+    alignToGround(inner, x, z);
+    pushEffect(inner, 0.65, (t)=>{
+      inner.scale.setScalar(1+t*1.4);
+      innerMat.opacity = (1-t)*0.22;
+    }, [innerMat]);
+  }
+
+  function spawnSparkles(x, z, color='#ffe9a6', count=6) {
+    for(let i=0;i<count;i++){
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false });
+      const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.07+Math.random()*0.05, 0), mat);
+      sp.position.set(x+(Math.random()-0.5)*0.8, gh(x,z)+0.5+Math.random()*0.8, z+(Math.random()-0.5)*0.8);
+      const vx=(Math.random()-0.5)*0.7, vz=(Math.random()-0.5)*0.7;
+      pushEffect(sp, 1.1+Math.random()*0.4, (t,dt)=>{
+        sp.position.y += dt*0.55;
+        sp.position.x += vx*dt*0.3;
+        sp.position.z += vz*dt*0.3;
+        sp.rotation.y += dt*3.2;
+        sp.rotation.x += dt*2.5;
+        mat.opacity = t<0.6?0.9:(1-(t-0.6)/0.4)*0.9;
+        sp.scale.setScalar(0.7+Math.sin(t*12)*0.2);
+      }, [mat]);
+    }
+  }
+
   return {
     spawnAbilityEvent,
     spawnFloatingText,
     spawnImpactBurst,
+    spawnTelegraph,
+    spawnDustPuff,
+    spawnRipple,
+    spawnSparkles,
     update,
   };
 }
