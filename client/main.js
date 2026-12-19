@@ -2875,7 +2875,12 @@ function updateCombatHUD(nowMs) {
   let _isSwimPill = false;
   try {
     const wl = getWaterLevel(localEnt.renderX, localEnt.renderZ);
-    if (wl !== null && (predicted ? (predicted.y < wl - 0.18) : false)) _isSwimPill = true;
+    if (wl !== null) {
+      // renderY is world Y (ground + jump); water comparison in world space
+      const worldY = localEnt.renderY ?? 0;
+      if (worldY < wl - 0.18) _isSwimPill = true;
+      else if (isInLake(localEnt.renderX, localEnt.renderZ) && worldY < wl + 0.35) _isSwimPill = true;
+    }
   } catch(e){}
   if (_isSwimPill) {
     hudSafePill.hidden = false;
@@ -4455,28 +4460,20 @@ function animate(nowMs) {
       timeSec,
     );
     localEnt.character.updateAnimation(dt, localEnt.speed, ly, timeSec, localEnt.dead);
-    // ── Swimming indicator (terrain lake basins) ──
-    let _swim = false;
-    try { _swim = predicted._inWater || isInLake(lx, lz); } catch(_){}
-    if (_swim) {
+    // ── Swimming indicator (terrain lake basins) ── splash ripples while in water
+    try {
       const wl = (()=>{ try{ return getWaterLevel(lx,lz); }catch(_){return null;}})();
       if (wl !== null) {
-        const feetY = predicted.y || 0;
-        // show swimming when feet below surface
-        if (feetY < wl - 0.18) {
-          hudSafePill.textContent = '〰 Swimming';
-          hudSafePill.style.display = 'inline-block';
-          hudSafePill.classList.remove('enemy');
-          hudSafePill.style.background = 'rgba(56,189,248,0.22)';
-          hudSafePill.style.borderColor = 'rgba(56,189,248,0.55)';
-          hudSafePill.style.color = '#bae6fd';
-          // splash ripples while moving in water
+        const terrainY = (()=>{ try{ return getGroundHeight(lx,lz); }catch(_){return 0;}})();
+        const worldFeet = terrainY + (predicted.y||0);
+        const inWater = predicted._inWater || isInLake(lx,lz) || worldFeet < wl - 0.06;
+        if (inWater && worldFeet < wl + 0.40) {
           if (localEnt.speed > 0.6 && world.spawnRipple && (timeSec*2)%1 < dt*1.2) {
             world.spawnRipple(lx + (Math.random()-0.5)*0.6, lz + (Math.random()-0.5)*0.6);
           }
         }
       }
-    }
+    } catch(_){}
     // Footstep dust & water ripples (cheap, triggered by speed)
     if (!localEnt.dead && localEnt.speed > 2.2 && predicted.flightMode === 0 && ly < 0.5) {
       footstepAccum += dt * localEnt.speed * 0.55;

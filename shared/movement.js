@@ -17,7 +17,7 @@
 
 import { FLIGHT, FLIGHT_MODES, PLAYER, WORLD } from './constants.js';
 import { clampPositionToWorld, getCollidersNear, getWorldData } from './world.js';
-import { getLakeAt, getTerrainNormal, getWaterLevel, isTerrainSteep } from './terrain.js';
+import { getLakeAt, getTerrainHeight, getTerrainNormal, getWaterLevel, isTerrainSteep } from './terrain.js';
 
 export function wrapAngle(rad) {
   if (!Number.isFinite(rad)) return 0;
@@ -417,9 +417,10 @@ export function stepPlayerMovement(state, input, dt, worldOrColliders, options =
     if (lake) {
       waterY = getWaterLevel(state.x, state.z);
       if (waterY !== null) {
-        // feet below water surface threshold (terrain is ~waterY-0.9 at shore, deeper at center)
-        const feetY = (state.y || 0);
-        if (feetY < waterY - 0.10) inWater = true;
+        const terrainY = getTerrainHeight(state.x, state.z);
+        const worldFeet = terrainY + (state.y || 0);
+        if (worldFeet < waterY - 0.10) inWater = true;
+        else if (lake && worldFeet < waterY + 0.35) inWater = true;
       }
     }
   } catch(e){}
@@ -428,37 +429,38 @@ export function stepPlayerMovement(state, input, dt, worldOrColliders, options =
   state._waterY = waterY;
 
   // While swimming: buoyancy + drag
-  if (inWater && state.y < waterY + 0.2) {
-    // buoyancy lifts toward surface
-    const targetY = waterY - 0.55;
-    if (state.y < targetY) state.vy += 7.0 * dt;
-    else state.vy -= 3.0 * dt;
-    state.vy *= Math.max(0, 1 - dt * 2.5);
-    // horizontal drag
-    let swimMult = 0.52;
-    // wading shallow at edge vs swimming deeper
-    const depthBelow = waterY - (state.y || 0);
-    if (depthBelow < 0.65) swimMult = 0.72;
-    if (canMove && speedMultiplier > 0) {
-      const mag = Math.hypot(forward, right);
-      const normF = mag > 1e-4 ? forward / Math.max(1, mag) : 0;
-      const normR = mag > 1e-4 ? right / Math.max(1, mag) : 0;
-      const dirX = fwdX * normF + rightX * normR;
-      const dirZ = fwdZ * normF + rightZ * normR;
-      const dirMult = getGroundDirectionalSpeedMult(forward, right);
-      state.vx = dirX * PLAYER.SPEED * swimMult * dirMult * Math.max(0.2, speedMultiplier) || 0;
-      state.vz = dirZ * PLAYER.SPEED * swimMult * dirMult * Math.max(0.2, speedMultiplier) || 0;
-    } else {
-      state.vx *= 0.86; state.vz *= 0.86;
+  if (inWater && waterY !== null) {
+    let terrainY2 = 0;
+    try { terrainY2 = getTerrainHeight(state.x, state.z); } catch(_){}
+    const worldFeet2 = terrainY2 + (state.y || 0);
+    if (worldFeet2 <= waterY + 0.45) {
+      const targetWorldY = waterY - 0.42;
+      const targetJumpY = targetWorldY - terrainY2;
+      if ((state.y||0) < targetJumpY) state.vy += 7.0 * dt;
+      else state.vy -= 3.0 * dt;
+      state.vy *= Math.max(0, 1 - dt * 2.5);
+      let swimMult = 0.52;
+      const depthBelow = waterY - worldFeet2;
+      if (depthBelow < 0.65) swimMult = 0.72;
+      if (canMove && speedMultiplier > 0) {
+        const mag = Math.hypot(forward, right);
+        const normF = mag > 1e-4 ? forward / Math.max(1, mag) : 0;
+        const normR = mag > 1e-4 ? right / Math.max(1, mag) : 0;
+        const dirX = fwdX * normF + rightX * normR;
+        const dirZ = fwdZ * normF + rightZ * normR;
+        const dirMult = getGroundDirectionalSpeedMult(forward, right);
+        state.vx = dirX * PLAYER.SPEED * swimMult * dirMult * Math.max(0.2, speedMultiplier) || 0;
+        state.vz = dirZ * PLAYER.SPEED * swimMult * dirMult * Math.max(0.2, speedMultiplier) || 0;
+      } else {
+        state.vx *= 0.86; state.vz *= 0.86;
+      }
+      state.x += state.vx * dt;
+      state.z += state.vz * dt;
+      state.y += state.vy * dt;
+      if (state.y > waterY + 0.12) { state.y = waterY + 0.12; state.vy = Math.min(0, state.vy); }
+      if (state.y < -8) state.y = -8;
+      return resolveWorldCollisions(state, PLAYER.RADIUS, worldOrColliders, prevX, prevZ);
     }
-    state.x += state.vx * dt;
-    state.z += state.vz * dt;
-    state.y += state.vy * dt;
-    // clamp not below lake bottom (terrain)
-    // allow slight surface bob
-    if (state.y > waterY + 0.12) { state.y = waterY + 0.12; state.vy = Math.min(0, state.vy); }
-    if (state.y < -8) state.y = -8;
-    return resolveWorldCollisions(state, PLAYER.RADIUS, worldOrColliders, prevX, prevZ);
   }
 
   // ---------- GROUND MOVEMENT & FIXED JUMP ARCS ----------
