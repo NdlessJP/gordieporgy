@@ -41,7 +41,7 @@ function pathCenterZ(worldX){
 // Chunk config — must match world squares layout
 export const TERRAIN_CFG = {
   chunkSize: 200, // match SQUARE_SIZE for 1:1 squares → chunks
-  segs: 32, // vertices per chunk side for heightmap (32 -> 33 verts)
+  segs: 64, // vertices per chunk side for heightmap (64 -> 65 verts) — finer for flat beach without uphill clipping
   get verts(){ return this.segs+1; },
 };
 
@@ -55,8 +55,57 @@ let meadowBasins = []; // [{ worldX, worldZ, depth, radius, feather }]
 let meadowPerimeterHills = []; // [{ worldX, worldZ, height, radius, feather }]
 let meadowCampFlattens = []; // [{ worldX, worldZ, radius, feather, centerH }] — level camp pad
 // Generic lake basins — every pond/murky_pool gets a bowl carve (replaces meadowBasins-only)
-let lakeBasins = []; // [{ worldX, worldZ, depth, radius, feather, kind, waterRadius }]
+let lakeBasins = []; // [{ worldX, worldZ, depth, radius, beachRadius, blendRadius, waterY, kind, waterRadius }]
 export function getLakeBasins(){ return lakeBasins; }
+
+// Hillside height without any lake/basin carve — used to place waterY at downhill edge
+export function getHillsideHeight(wx, wz) {
+  const E = WORLD.ELEVATION;
+  if (!E || !E.enabled) return 0;
+  let h = fbm(wx*E.frequency, wz*E.frequency, E.octaves, E.lacunarity, E.persistence, 1) * E.amplitude;
+  const ridge = 1 - Math.abs(fbm(wx*0.005, wz*0.005, 2, 2, 0.5, 1));
+  h += ridge*ridge*5;
+  if(h > 4 && E.terraceStep > 0.1){
+    const terrace = Math.floor((h-4)/E.terraceStep)*E.terraceStep + 4;
+    const frac = (h - terrace)/E.terraceStep;
+    const blend = (frac*frac*(3-2*frac));
+    const t = blend*E.terraceBlend + (1-E.terraceBlend);
+    h = lerp(terrace, h, t*0.55 + 0.45);
+  }
+  for (const poi of poiFlattens) {
+    const d = Math.hypot(wx - poi.worldX, wz - poi.worldZ);
+    if (d < poi.radius + poi.feather) {
+      const t = d <= poi.radius ? 1 : 1 - (d - poi.radius) / poi.feather;
+      const smooth = t*t*(3-2*t);
+      h = lerp(h, poi.centerH, smooth * 0.88);
+    }
+  }
+  // Only hills (not basins) so waterY sits at natural slope base
+  for (const hl of meadowHills) {
+    const d = Math.hypot(wx - hl.worldX, wz - hl.worldZ);
+    const f = smoothHillFactor(d, hl.radius, hl.feather);
+    if (f > 0) h += hl.height * f * (1 - 0.15 * Math.sin(d * 0.35));
+  }
+  for (const ph of meadowPerimeterHills) {
+    const d = Math.hypot(wx - ph.worldX, wz - ph.worldZ);
+    const f = smoothHillFactor(d, ph.radius, ph.feather);
+    if (f > 0) {
+      const n = fbm(wx * 0.02, wz * 0.02, 2, 2, 0.5, 1) * 0.35 + 1;
+      h += ph.height * f * n;
+    }
+  }
+  for (const fl of meadowCampFlattens) {
+    const d = Math.hypot(wx - fl.worldX, wz - fl.worldZ);
+    const total = fl.radius + fl.feather;
+    if (d >= total) continue;
+    let t;
+    if (d <= fl.radius) t = 1;
+    else t = 1 - (d - fl.radius) / fl.feather;
+    const smooth = t * t * (3 - 2 * t);
+    h = lerp(h, fl.centerH, smooth);
+  }
+  return h;
+}
 
 function smoothHillFactor(dist, radius, feather) {
   const total = radius + feather;
@@ -109,39 +158,66 @@ function applyCampFlatten(wx, wz, h) {
 }
 
 function applyLakeBasins(wx, wz, h) {
-  // Bowl basin for every pond/murky_pool — parabolic depression with smooth feather
+  // Absolute lake carve — hillside stays smooth, lakes carved analytically
+  // Keeps every beach dead flat (wy+0.15) and avoids bilinear smear / overlap overwrite
+  const WALL = 1.6;
+  const baseH = h;
+  let bestAbs = null; // { d, h }
+  let bestBlend = null; // { d, lb, br, bl }
   for (const lb of lakeBasins) {
     const d = Math.hypot(wx - lb.worldX, wz - lb.worldZ);
-    const total = lb.radius + lb.feather;
-    if (d >= total) continue;
-    // smoothstep blend: full depth inside radius, feather outside
-    let t;
-    if (d <= lb.radius) t = 1;
-    else t = 1 - (d - lb.radius) / lb.feather;
+    const br = lb.beachRadius ?? (lb.radius + 8);
+    const bl = lb.blendRadius ?? (br + 10);
+    if (d >= bl) continue;
+    const wy = Number.isFinite(lb.waterY) ? lb.waterY : getHillsideHeight(lb.worldX, lb.worldZ);
+    if (d < lb.radius) {
+      const t = d / Math.max(1, lb.radius);
+      const bowl = 1 - Math.pow(t, 2) * 0.18;
+      const cand = wy - lb.depth * bowl;
+      if (!bestAbs || d < bestAbs.d) bestAbs = { d, h: cand };
+    } else if (d < lb.radius + WALL) {
+      const t = (d - lb.radius) / WALL;
+      const smooth = t * t * (3 - 2 * t);
+      const edgeDepth = lb.depth * (1 - Math.pow(1, 2) * 0.18);
+      const basinRim = wy - edgeDepth;
+      const cand = lerp(basinRim, wy + 0.15, smooth);
+      if (!bestAbs || d < bestAbs.d) bestAbs = { d, h: cand };
+    } else if (d < br) {
+      const cand = wy + 0.15;
+      if (!bestAbs || d < bestAbs.d) bestAbs = { d, h: cand };
+    } else {
+      // blend ring
+      if (!bestBlend || d < bestBlend.d) bestBlend = { d, lb, br, bl, wy };
+    }
+  }
+  if (bestAbs) return bestAbs.h;
+  if (bestBlend) {
+    const t = (bestBlend.d - bestBlend.br) / Math.max(1, bestBlend.bl - bestBlend.br);
     const smooth = t * t * (3 - 2 * t);
-    // Slight parabolic shaping inside bowl (deeper at center)
-    const bowl = d <= lb.radius ? (1 - Math.pow(d / lb.radius, 2) * 0.18) : 1;
-    h -= lb.depth * smooth * bowl;
+    return lerp(bestBlend.wy + 0.15, baseH, smooth);
   }
   return h;
 }
 
 export function isInLake(wx, wz) {
   for (const lb of lakeBasins) {
-    if (Math.hypot(wx - lb.worldX, wz - lb.worldZ) < lb.waterRadius + 0.6) return true;
+    const r = lb.waterRadius ?? lb.radius;
+    if (Math.hypot(wx - lb.worldX, wz - lb.worldZ) < r + 0.6) return true;
   }
   return false;
 }
 export function getLakeAt(wx, wz) {
   for (const lb of lakeBasins) {
-    if (Math.hypot(wx - lb.worldX, wz - lb.worldZ) < lb.waterRadius + 0.6) return lb;
+    const r = lb.waterRadius ?? lb.radius;
+    if (Math.hypot(wx - lb.worldX, wz - lb.worldZ) < r + 0.6) return lb;
   }
   return null;
 }
 export function getWaterLevel(wx, wz) {
   const lb = getLakeAt(wx, wz);
   if (!lb) return null;
-  // Water surface sits slightly above basin bottom so feet dip below surface at shore
+  if (Number.isFinite(lb.waterY)) return lb.waterY;
+  // Fallback for legacy basins without waterY
   const baseH = getTerrainHeight(lb.worldX, lb.worldZ);
   return baseH + lb.depth * 0.62 + 0.45;
 }
@@ -201,8 +277,8 @@ class TerrainChunk {
           }
           // Meadow Camp custom sculpt: ruins hill, pond basin, perimeter rolling hills (override flatten where needed)
           h = applyMeadowSculpt(wx, wz, h);
-          // Generic lake bowl carve for every pond/murky_pool
-          h = applyLakeBasins(wx, wz, h);
+          // NOTE: lake basins are applied analytically after sampling baked hillside
+          // to avoid bilinear smear of the beach (wall 1.6m < cell 3m) — see getTerrainHeight()
           // Smoothly flatten terrain heightmap inside Meadow Camp radius so camp ground and tents sit on level terrain
           h = applyCampFlatten(wx, wz, h);
           if(worldBounds){
@@ -284,6 +360,7 @@ function buildChunks(squares){
   meadowBasins = [];
   meadowPerimeterHills = [];
   meadowCampFlattens = [];
+  lakeBasins = [];
   for (const sq of squares) {
     const centerX = (sq.grid?.col ?? sq.col) * 200;
     const centerZ = (sq.grid?.row ?? sq.row) * 200;
@@ -323,22 +400,27 @@ function buildChunks(squares){
           });
         }
       }
-      // Shallow basin — recess fishing pond
+      // Shallow basin — recess fishing pond (skip if same pond will be handled as absolute lake to avoid double-carve)
       const basinSrc = terr.pondBasin || terr.basin || terr.basinAtPond;
       if (basinSrc && Number.isFinite(basinSrc.x) && Number.isFinite(basinSrc.z)) {
         const wx = centerX + basinSrc.x;
         const wz = centerZ + basinSrc.z;
-        meadowBasins.push({
-          worldX: wx,
-          worldZ: wz,
-          depth: Number.isFinite(basinSrc.depth) ? basinSrc.depth : 5,
-          radius: basinSrc.radius || 18,
-          feather: basinSrc.feather || 12,
-        });
+        const isLakePondDup = sq.id === 'meadow_camp' && basinSrc.x === -62 && basinSrc.z === -62;
+        if (!isLakePondDup) {
+          meadowBasins.push({
+            worldX: wx,
+            worldZ: wz,
+            depth: Number.isFinite(basinSrc.depth) ? basinSrc.depth : 5,
+            radius: basinSrc.radius || 18,
+            feather: basinSrc.feather || 12,
+          });
+        }
       }
       if (Array.isArray(terr.basins)) {
         for (const bs of terr.basins) {
           if (!Number.isFinite(bs.x) || !Number.isFinite(bs.z)) continue;
+          const isLakeDup = sq.id === 'meadow_camp' && bs.x === -62 && bs.z === -62;
+          if (isLakeDup) continue;
           meadowBasins.push({
             worldX: centerX + bs.x,
             worldZ: centerZ + bs.z,
@@ -363,20 +445,44 @@ function buildChunks(squares){
         }
       }
     }
-    // Generic lake basins — every pond/murky_pool gets a bowl basin (so lakes sit recessed regardless of square)
+    // Generic lake basins — every pond/murky_pool gets absolute-level bowl (replaces subtractive carve)
     const exactList = (sq.scenery && sq.scenery.exact) || [];
     for (const it of exactList) {
       if ((it.kind === 'pond' || it.kind === 'murky_pool') && Number.isFinite(it.x) && Number.isFinite(it.z)) {
         const wx = centerX + it.x;
         const wz = centerZ + it.z;
         const waterR = it.radius || (it.kind === 'pond' ? 12 : 10);
-        // Avoid duplicating the Meadow Camp explicit pondBasin (handled via meadowBasins + this will double-carve if we add again)
-        const isMeadowBasinDup = sq.id === 'meadow_camp' && Math.abs(it.x - (-62)) < 1 && Math.abs(it.z - (-62)) < 1;
-        if (isMeadowBasinDup) continue;
         const depth = it.kind === 'pond' ? 4.6 : 3.4;
-        const rimR = waterR * 0.92;
-        const feather = waterR * 0.65 + 6;
-        lakeBasins.push({ worldX: wx, worldZ: wz, depth, radius: rimR, feather, kind: it.kind, waterRadius: waterR, squareId: sq.id });
+        const radius = waterR;
+        const beachRadius = waterR + 8; // sandy shore ring — must cover visual sand (r*1.18 ≈ r+1.8 to r+3)
+        const blendRadius = beachRadius + 10; // smoothstep back to hillside
+        // waterY at downhill/dock edge so lake sits at base of slope
+        let waterY = null;
+        let nearestDock = null;
+        let minDockDist = Infinity;
+        for (const cand of exactList) {
+          if (cand.kind !== 'dock' || !Number.isFinite(cand.x) || !Number.isFinite(cand.z)) continue;
+          const d = Math.hypot(cand.x - it.x, cand.z - it.z);
+          if (d < minDockDist) { minDockDist = d; nearestDock = cand; }
+        }
+        if (nearestDock && minDockDist < waterR + 18) {
+          const dwx = centerX + nearestDock.x;
+          const dwz = centerZ + nearestDock.z;
+          waterY = getHillsideHeight(dwx, dwz);
+        } else {
+          // Sample 12 points around rim to find lowest hillside (natural downhill)
+          let best = Infinity;
+          const samples = 12;
+          for (let s = 0; s < samples; s++) {
+            const ang = (s / samples) * Math.PI * 2;
+            const sx = wx + Math.cos(ang) * (waterR + 1.5);
+            const sz = wz + Math.sin(ang) * (waterR + 1.5);
+            const h = getHillsideHeight(sx, sz);
+            if (h < best) best = h;
+          }
+          waterY = Number.isFinite(best) ? best : getHillsideHeight(wx, wz);
+        }
+        lakeBasins.push({ worldX: wx, worldZ: wz, depth, radius, beachRadius, blendRadius, waterY, kind: it.kind, waterRadius: waterR, squareId: sq.id });
       }
     }
     // Smoothly flatten the terrain heightmap inside the Meadow Camp radius so the camp ground and tents sit on level terrain
@@ -432,12 +538,11 @@ export function getTerrainHeight(wx,wz){
   const key=`${col},${row}`;
   let ch=chunksByKey.get(key);
   if(ch){
-    const h=ch.sampleWorld(wx,wz);
-    if(h!==null) {
-      // Apply meadow sculpt even when sampling baked (ensures consistent override if baked before custom added)
-      // But bake already includes it, so only apply fallback if not baked; we check terrainReady flag
-      // To avoid double, we trust bake includes it — return directly
-      return h;
+    let bh=ch.sampleWorld(wx,wz);
+    if(bh!==null) {
+      // Baked hillside already includes border fade; lakes are carved analytically on top
+      // to keep beach dead flat (not re-faded by border) and avoid bilinear smear
+      return applyLakeBasins(wx, wz, bh);
     }
   }
   let h = fbm(wx*E.frequency, wz*E.frequency, E.octaves, E.lacunarity, E.persistence, 1) * E.amplitude;

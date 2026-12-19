@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { createRandomAppearance, getRacesForTeam, OUTFIT_COLORS, TEAMS, WORLD } from '../shared/constants.js';
 import { createRng, getGroundHeight, getGroundNormal, getWorldData, hashString } from '../shared/world.js';
 import { animateCharacterMesh, createCharacterMesh } from './character.js';
-import { getLakeBasins } from '../shared/terrain.js';
+import { getLakeBasins, TERRAIN_CFG } from '../shared/terrain.js';
 
 function flatMat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
@@ -2040,7 +2040,7 @@ function buildSquareGroup(sq, ctx) {
   ctx.ownedMaterials.push(groundMat);
   let groundGeo;
   if(WORLD.ELEVATION && WORLD.ELEVATION.enabled){
-    const segs = 32;
+    const segs = TERRAIN_CFG.segs;
     const tmp = new THREE.PlaneGeometry(size, size, segs, segs);
     const pos = tmp.attributes.position;
     for(let i=0;i<pos.count;i++){
