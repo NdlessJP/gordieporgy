@@ -118,6 +118,13 @@ const GEO = {
   daggerGuard: new THREE.BoxGeometry(0.08, 0.02, 0.04),
   daggerBlade: new THREE.BoxGeometry(0.055, 0.42, 0.014),
 
+  // Monk Staff (Dawnsworn martial quarterstaff)
+  monkShaft: new THREE.CylinderGeometry(0.034, 0.038, 1.78, 6),
+  monkGrip: new THREE.CylinderGeometry(0.048, 0.048, 0.32, 6),
+  monkRing: new THREE.CylinderGeometry(0.058, 0.058, 0.06, 6),
+  monkCap: new THREE.CylinderGeometry(0.052, 0.052, 0.12, 6),
+  monkTip: new THREE.ConeGeometry(0.04, 0.12, 6),
+
   // Body & limbs
   leg: new THREE.BoxGeometry(0.24, 0.56, 0.24),
   boot: new THREE.BoxGeometry(0.26, 0.18, 0.32),
@@ -391,6 +398,8 @@ const SHARED_MAT = {
   }),
   rogueSteel: flatMat('#d8dde6', { roughness: 0.28, metalness: 0.72 }),
   rogueDark: flatMat('#2b2a2e', { roughness: 0.5, metalness: 0.4 }),
+  monkWrap: flatMat('#e8dcc6', { roughness: 0.85 }),
+  monkTeal: flatMat('#2dd4bf', { roughness: 0.4, metalness: 0.25 }),
 };
 
 /**
@@ -1376,6 +1385,49 @@ function buildClassWeapon(weaponId, leftArm, rightArm, bodyRoot, tunicMat, trimM
 
     rightArm.add(makeDagger(false));
     leftArm.add(makeDagger(true));
+    return;
+  }
+
+  if (weaponId === 'monk_staff') {
+    // Monk: Dawnsworn ash quarterstaff with linen wraps and teal end caps
+    const staff = new THREE.Group();
+    staff.position.set(0.01, -0.54, -0.06);
+    staff.rotation.x = -0.82;
+    staff.rotation.z = -0.05;
+
+    const shaft = new THREE.Mesh(GEO.monkShaft, SHARED_MAT.wood);
+    shaft.position.y = 0.48;
+    shaft.castShadow = true;
+    staff.add(shaft);
+
+    const butt = new THREE.Mesh(GEO.monkTip, SHARED_MAT.monkTeal);
+    butt.position.y = -0.42;
+    butt.rotation.x = Math.PI;
+    staff.add(butt);
+
+    const tip = new THREE.Mesh(GEO.monkTip, SHARED_MAT.monkTeal);
+    tip.position.y = 1.38;
+    staff.add(tip);
+
+    const grip = new THREE.Mesh(GEO.monkGrip, SHARED_MAT.monkWrap);
+    grip.position.y = 0.12;
+    staff.add(grip);
+
+    const ringA = new THREE.Mesh(GEO.monkRing, SHARED_MAT.silverTrim);
+    ringA.position.y = 0.30;
+    const ringB = new THREE.Mesh(GEO.monkRing, SHARED_MAT.silverTrim);
+    ringB.position.y = -0.06;
+    staff.add(ringA, ringB);
+
+    const capA = new THREE.Mesh(GEO.monkCap, SHARED_MAT.silverTrim);
+    capA.position.y = 1.18;
+    const capB = new THREE.Mesh(GEO.monkCap, SHARED_MAT.silverTrim);
+    capB.position.y = -0.22;
+    capB.rotation.x = Math.PI;
+    staff.add(capA, capB);
+
+    rightArm.add(staff);
+    return;
   }
 }
 

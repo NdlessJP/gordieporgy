@@ -130,6 +130,20 @@ export const ABILITY_ICON_PATHS = {
   cloak_of_shadows:
     `<path d="M12 3.2C7.2 6.2 4.2 9.8 4.2 14.2C4.2 17.2 6.2 19.5 9.2 20.5L12 18.2L14.8 20.5C17.8 19.5 19.8 17.2 19.8 14.2C19.8 9.8 16.8 6.2 12 3.2Z" fill="currentColor" fill-opacity="0.92"/><path d="M8.5 12.2L12 9.5L15.5 12.2" stroke="#0b0f17" stroke-width="1.4" stroke-linecap="round" fill="none"/><circle cx="12" cy="13.5" r="1.2" fill="#fff" opacity="0.85"/>`,
 
+  // Monk (Dawnsworn)
+  palm_strike:
+    `<circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M7 8.5C9 6.2 11.2 5.2 12 5.2C12.8 5.2 15 6.2 17 8.5M12 15.2V19.5M12 5.2V8.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/><path d="M8.2 13.5H15.8" stroke="#0b0f17" stroke-width="1.2" stroke-linecap="round"/>`,
+  whirling_kick:
+    `<circle cx="12" cy="12" r="5.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.5 2"/><path d="M12 5.2L14.5 7.8L12 10.5L9.5 7.8Z" fill="currentColor"/><path d="M7.2 12.5H10.5M13.5 12.5H16.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>`,
+  paralyzing_palm:
+    `<path d="M12 3.5C7.2 5.5 4.2 8.8 4.2 12.8C4.2 16.2 6.2 19 9.2 20.2L12 17.5L14.8 20.2C17.8 19 19.8 16.2 19.8 12.8C19.8 8.8 16.8 5.5 12 3.5Z" fill="currentColor" fill-opacity="0.92"/><circle cx="12" cy="12.2" r="2" fill="#fff" opacity="0.9"/><path d="M8 11H16M8 13.2H16" stroke="#0b0f17" stroke-width="1.3" stroke-linecap="round"/>`,
+  stone_stance:
+    `<path d="M4.5 16.5L12 7.2L19.5 16.5H4.5Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.5 16.5L12 11.2L16.5 16.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/><rect x="5.5" y="16.5" width="13" height="1.6" rx="0.8" fill="currentColor"/>`,
+  wind_rebuke:
+    `<path d="M3.5 10.2C8.2 9.5 12 8.5 15.5 9.2M3.5 12.5H15.5M3.5 14.8C7.5 15.5 11.2 14.8 15.5 13.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/><circle cx="17.5" cy="12.5" r="2.2" fill="currentColor"/><path d="M16.5 11.2L17.5 12.5L16.5 13.8" stroke="#fff" stroke-width="1.2" stroke-linecap="round" fill="none"/>`,
+  serenity:
+    `<circle cx="12" cy="12" r="6.2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.6"/><path d="M12 5.5C14.5 7.2 15.8 9.5 15.8 12C15.8 14.5 14.5 16.8 12 18.5C9.5 16.8 8.2 14.5 8.2 12C8.2 9.5 9.5 7.2 12 5.5Z" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="#fff" opacity="0.9"/>`,
+
   // Racial (extra, for ability bar racial slot)
   rallying_vow:
     `<path d="M12 3.5L15.2 8.5H20.5L16.8 11.2L18 16.5L12 12.8L6 16.5L7.2 11.2L3.5 8.5H8.8Z" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="#fff" opacity="0.85"/>`,

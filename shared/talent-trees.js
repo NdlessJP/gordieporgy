@@ -1425,6 +1425,27 @@ const rogueAssassinDefs = buildMirroredDefs(rangerDeadeyeDefs, rogueAssassinSkin
 const rogueShadowDefs = buildMirroredDefs(rangerGalehunterDefs, rogueShadowSkins, ROGUE_ABILITY_MAP);
 
 // ============================================================================
+// 10. MONK — Dawnsworn martial discipline (Chi builder/spender, stone wards)
+// ============================================================================
+
+const MONK_ABILITY_MAP = {
+  heavy_slash: 'palm_strike',
+  goading_shout: 'whirling_kick',
+  bull_rush: 'paralyzing_palm',
+  iron_brace: 'stone_stance',
+  pommel_strike: 'wind_rebuke',
+  stand_firm: 'serenity',
+};
+
+const monkClassSkins = genSkins(warriorClassDefs, 'Discipline', '#2dd4bf', 'wind', 'Centered breath sharpens every strike.');
+const monkStoneSkins = genSkins(warriorBastionDefs, 'Stonefist', '#a8a29e', 'shield', 'Unshakable stone endures every blow.');
+const monkGaleSkins = genSkins(warriorBreakerDefs, 'Galefist', '#5eead4', 'wind', 'Wind-like flurries overwhelm foes.');
+
+const monkClassDefs = buildMirroredDefs(warriorClassDefs, monkClassSkins, MONK_ABILITY_MAP);
+const monkStoneDefs = buildMirroredDefs(warriorBastionDefs, monkStoneSkins, MONK_ABILITY_MAP);
+const monkGaleDefs = buildMirroredDefs(warriorBreakerDefs, monkGaleSkins, MONK_ABILITY_MAP);
+
+// ============================================================================
 // Exported Complete Class + Dual-Spec Registry
 // ============================================================================
 
@@ -1768,6 +1789,44 @@ export const TALENT_TREES = {
         bgGlow: 'rgba(160, 160, 192, 0.26)',
         bgGlowSecondary: 'rgba(100, 100, 132, 0.18)',
         emblem: 'shadow_step',
+        recommendedOrder: DEFAULT_SPEC_ORDER,
+      }),
+    ],
+  },
+
+  monk: {
+    classId: 'monk',
+    accent: '#2dd4bf',
+    classTree: hydrateTree(CLASS_SKELETON, monkClassDefs, {
+      id: 'monk_class',
+      name: 'Way of Still Wind',
+      subtitle: 'Monk Class Tree',
+      accent: '#2dd4bf',
+      recommendedOrder: DEFAULT_CLASS_ORDER,
+    }),
+    specs: [
+      hydrateTree(SPEC_SKELETON, monkStoneDefs, {
+        id: 'stonefist',
+        name: 'Stonefist',
+        role: 'Tank · Bulwark',
+        tagline: 'Rooted stone stances, enduring wards, and mending breath.',
+        icon: 'shield',
+        accent: '#a8a29e',
+        bgGlow: 'rgba(168, 162, 158, 0.26)',
+        bgGlowSecondary: 'rgba(120, 113, 108, 0.18)',
+        emblem: 'oak_shield',
+        recommendedOrder: DEFAULT_SPEC_ORDER,
+      }),
+      hydrateTree(SPEC_SKELETON, monkGaleDefs, {
+        id: 'galefist',
+        name: 'Galefist',
+        role: 'Damage · Flurry',
+        tagline: 'Whirling kicks, paralyzing palms, and serenity burst windows.',
+        icon: 'wind',
+        accent: '#5eead4',
+        bgGlow: 'rgba(45, 212, 191, 0.26)',
+        bgGlowSecondary: 'rgba(20, 184, 166, 0.18)',
+        emblem: 'tempest_hawk',
         recommendedOrder: DEFAULT_SPEC_ORDER,
       }),
     ],
