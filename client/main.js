@@ -3521,7 +3521,8 @@ const network = createNetworkClient({
       const m = monsterEntities.get(evt.monsterId);
       if (m) m.triggerAttack();
       if (evt.amount > 0) {
-        vfx.spawnImpactBurst(evt.x, 1.1, evt.z, '#ff6b6b');
+        const gH = (()=>{ try { return getGroundHeight(evt.x, evt.z); } catch(_){ return 0; } })();
+        vfx.spawnImpactBurst(evt.x, gH + 1.15, evt.z, '#ff6b6b');
         vfx.spawnFloatingText(evt.x, evt.z, `-${evt.amount}`, 'damage', 2.25);
       }
     } else if (evt.kind === 'floating_text' && Array.isArray(evt.floatingTexts)) {
