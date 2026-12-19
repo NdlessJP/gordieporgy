@@ -6,13 +6,37 @@
  */
 
 import * as THREE from 'three';
-import { getGroundHeight } from '../shared/world.js';
+import { getGroundHeight, getGroundNormal } from '../shared/world.js';
 
 function gh(x, z) {
   try {
     const h = getGroundHeight(x, z);
     return Number.isFinite(h) ? h : 0;
   } catch (_) { return 0; }
+}
+function gNormal(x, z) {
+  try {
+    const n = getGroundNormal(x, z);
+    if (n && Number.isFinite(n.x) && Number.isFinite(n.y) && Number.isFinite(n.z)) {
+      const len = Math.hypot(n.x, n.y, n.z) || 1;
+      return { x: n.x/len, y: n.y/len, z: n.z/len };
+    }
+  } catch (_) {}
+  return null;
+}
+const UP_Z = new THREE.Vector3(0, 0, 1);
+function alignToGround(obj, x, z) {
+  const n = gNormal(x, z);
+  if (!n) { obj.rotation.x = -Math.PI / 2; return; }
+  const target = new THREE.Vector3(n.x, n.y, n.z);
+  // RingGeo normal is +Z (XY plane); rotate +Z -> terrain normal
+  obj.quaternion.setFromUnitVectors(UP_Z, target);
+}
+function tiltGroundGroup(group, x, z) {
+  const n = gNormal(x, z);
+  if (!n) return;
+  const target = new THREE.Vector3(n.x, n.y, n.z);
+  group.quaternion.setFromUnitVectors(UP_Z, target);
 }
 
 const RING_GEO = new THREE.RingGeometry(0.75, 1.0, 24);
@@ -184,7 +208,8 @@ export function createVfxManager(parentGroup) {
       // Full 360° dual-tone expanding cleave ring + spinning slash flash (Halo Sweep / Ashen Sweep)
       const radius = vfx.radius || 4.8;
       const group = new THREE.Group();
-      group.position.set(evt.fromX, gh(evt.fromX, evt.fromZ), evt.fromZ);
+      group.position.set(evt.fromX, gh(evt.fromX, evt.fromZ) + 0.06, evt.fromZ);
+      tiltGroundGroup(group, evt.fromX, evt.fromZ);
 
       const outerMat = new THREE.MeshBasicMaterial({
         color,
@@ -201,22 +226,18 @@ export function createVfxManager(parentGroup) {
         depthWrite: false,
       });
       const outerRing = new THREE.Mesh(RING_GEO, outerMat);
-      outerRing.rotation.x = -Math.PI / 2;
-      outerRing.position.y = 0.22;
+      outerRing.position.y = 0.16;
       group.add(outerRing);
 
       const innerRing = new THREE.Mesh(RING_GEO, innerMat);
-      innerRing.rotation.x = -Math.PI / 2;
-      innerRing.position.y = 0.92;
+      innerRing.position.y = 0.86;
       group.add(innerRing);
 
       const bladeArcA = new THREE.Mesh(SLASH_GEO, outerMat);
-      bladeArcA.rotation.x = -Math.PI / 2;
-      bladeArcA.position.y = 1.08;
+      bladeArcA.position.y = 1.02;
       const bladeArcB = new THREE.Mesh(SLASH_GEO, innerMat);
-      bladeArcB.rotation.x = -Math.PI / 2;
       bladeArcB.rotation.z = Math.PI;
-      bladeArcB.position.y = 1.02;
+      bladeArcB.position.y = 0.96;
       const spinPivot = new THREE.Group();
       spinPivot.add(bladeArcA, bladeArcB);
       group.add(spinPivot);
@@ -273,16 +294,30 @@ export function createVfxManager(parentGroup) {
       const speed = vfx.speed || 42;
       const dur = Math.max(0.08, Math.min(0.65, dist / speed));
       group.position.copy(start);
+      // initial aim
       group.lookAt(end);
-      // Align local -Z forward toward target
       group.rotateY(Math.PI);
 
       let burstDone = false;
+      const startXZ = { x: evt.fromX, z: evt.fromZ };
+      const endXZ = { x: evt.toX, z: evt.toZ };
       pushEffect(
         group,
         dur,
         (t) => {
-          group.position.lerpVectors(start, end, t);
+          // X/Z lerp, Y follows terrain + hover so projectile hugs incline instead of cutting through hill
+          const cx = startXZ.x + (endXZ.x - startXZ.x) * t;
+          const cz = startXZ.z + (endXZ.z - startXZ.z) * t;
+          const hover = 1.35 + (1.2 - 1.35) * t;
+          group.position.set(cx, gh(cx, cz) + hover, cz);
+          // Re-aim each frame for incline-correct trajectory
+          const nextT = Math.min(1, t + 0.04);
+          const nx = startXZ.x + (endXZ.x - startXZ.x) * nextT;
+          const nz = startXZ.z + (endXZ.z - startXZ.z) * nextT;
+          const nextY = gh(nx, nz) + hover;
+          const look = new THREE.Vector3(nx, nextY, nz);
+          group.lookAt(look);
+          group.rotateY(Math.PI);
           if (!isArrow) group.rotation.z += 0.25;
           if (t >= 0.96 && !burstDone) {
             burstDone = true;
@@ -296,8 +331,9 @@ export function createVfxManager(parentGroup) {
                 depthWrite: false,
               });
               const impactRing = new THREE.Mesh(RING_GEO, rMat);
-              impactRing.rotation.x = -Math.PI / 2;
-              impactRing.position.set(end.x, gh(end.x, end.z) + 0.24, end.z);
+              // Ground decal at impact point, tilted to slope
+              impactRing.position.set(end.x, gh(end.x, end.z) + 0.08, end.z);
+              alignToGround(impactRing, end.x, end.z);
               pushEffect(
                 impactRing,
                 0.38,
@@ -322,8 +358,8 @@ export function createVfxManager(parentGroup) {
         depthWrite: false,
       });
       const ring = new THREE.Mesh(RING_GEO, mat);
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(evt.fromX, gh(evt.fromX, evt.fromZ) + 0.2, evt.fromZ);
+      ring.position.set(evt.fromX, gh(evt.fromX, evt.fromZ) + 0.08, evt.fromZ);
+      alignToGround(ring, evt.fromX, evt.fromZ);
       pushEffect(
         ring,
         0.52,
@@ -355,8 +391,8 @@ export function createVfxManager(parentGroup) {
         const ix = sx + (ex - sx) * f;
         const iz = sz + (ez - sz) * f;
         const r = new THREE.Mesh(RING_GEO, mat);
-        r.rotation.x = -Math.PI / 2;
-        r.position.set(ix, gh(ix, iz) + 0.25 + f * 0.2, iz);
+        r.position.set(ix, gh(ix, iz) + 0.10 + f * 0.08, iz);
+        alignToGround(r, ix, iz);
         r.scale.setScalar(0.55 + f * 0.5);
         group.add(r);
       }
@@ -373,7 +409,8 @@ export function createVfxManager(parentGroup) {
       const tx = evt.toX ?? evt.fromX;
       const tz = evt.toZ ?? evt.fromZ;
       const group = new THREE.Group();
-      group.position.set(tx, gh(tx, tz) + 0.15, tz);
+      group.position.set(tx, gh(tx, tz) + 0.08, tz);
+      tiltGroundGroup(group, tx, tz);
       const mat = new THREE.MeshBasicMaterial({
         color,
         transparent: true,
@@ -391,12 +428,10 @@ export function createVfxManager(parentGroup) {
           })
         : mat;
       const r1 = new THREE.Mesh(RING_GEO, mat);
-      r1.rotation.x = -Math.PI / 2;
       r1.scale.setScalar(1.1);
       const r2 = new THREE.Mesh(RING_GEO, mat2);
-      r2.rotation.x = -Math.PI / 2;
       r2.scale.setScalar(0.8);
-      r2.position.y = 0.65;
+      r2.position.y = 0.58;
       group.add(r1, r2);
       pushEffect(
         group,
@@ -430,10 +465,10 @@ export function createVfxManager(parentGroup) {
         depthWrite: false,
       });
       const ring = new THREE.Mesh(RING_GEO, ringMat);
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.08;
+      ring.position.y = 0.06;
       ring.scale.setScalar(radius);
       group.add(ring);
+      tiltGroundGroup(group, cx, cz);
 
       const arrowMat = new THREE.MeshBasicMaterial({ color: '#e9fcc5', transparent: true, opacity: 0.95 });
       const darts = [];
@@ -473,11 +508,16 @@ export function createVfxManager(parentGroup) {
       bolt.position.copy(start);
 
       let detonated = false;
+      const sXZ = { x: evt.fromX, z: evt.fromZ };
+      const eXZ = { x: evt.toX, z: evt.toZ };
       pushEffect(
         bolt,
         travelDur,
         (t) => {
-          bolt.position.lerpVectors(start, end, t);
+          const cx = sXZ.x + (eXZ.x - sXZ.x) * t;
+          const cz = sXZ.z + (eXZ.z - sXZ.z) * t;
+          const hov = 1.4 + (1.1 - 1.4) * t;
+          bolt.position.set(cx, gh(cx, cz) + hov, cz);
           bolt.rotation.y += 0.35;
           bolt.rotation.x += 0.22;
           if (t >= 0.95 && !detonated) {
@@ -493,9 +533,9 @@ export function createVfxManager(parentGroup) {
               depthWrite: false,
             });
             const outerRing = new THREE.Mesh(RING_GEO, ringMat);
-            outerRing.rotation.x = -Math.PI / 2;
-            outerRing.position.y = 0.12;
+            outerRing.position.y = 0.08;
             burst.add(outerRing);
+            tiltGroundGroup(burst, end.x, end.z);
 
             const innerMat = new THREE.MeshBasicMaterial({
               color: accentColor || '#ffffff',

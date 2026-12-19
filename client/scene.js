@@ -2384,14 +2384,26 @@ export function createGameScene(container) {
     targetRing.visible = Boolean(visible);
     if (visible) {
       const gh = (() => { try { return getGroundHeight(x, z); } catch (_) { return 0; } })();
+      const gn = (() => { try { return getGroundNormal(x, z); } catch (_) { return null; } })();
       targetRing.position.set(x, gh + 0.06, z);
       targetRing.scale.setScalar(radius);
       targetRingMat.color.set(colorHex);
+      // Tilt ring to slope so it sits flush on inclines instead of hovering on one side
+      if (gn && Number.isFinite(gn.x)) {
+        const n = new THREE.Vector3(gn.x, gn.y, gn.z).normalize();
+        targetRing.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), n);
+      } else {
+        targetRing.rotation.x = -Math.PI/2;
+      }
       if (rearArc && rearArc.visible) {
         rearArcPivot.visible = true;
         rearArcPivot.position.set(x, gh + 0.065, z);
         rearArcPivot.scale.setScalar(radius);
-        rearArcPivot.rotation.y = rearArc.yaw || 0;
+        // Preserve yaw on top of slope tilt
+        rearArcPivot.quaternion.copy(targetRing.quaternion);
+        // Apply yaw spin around world up after slope alignment
+        const yawQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), rearArc.yaw || 0);
+        rearArcPivot.quaternion.multiply(yawQuat);
         rearArcMat.color.set(rearArc.active ? '#5ee68a' : '#ffe066');
         rearArcMat.opacity = rearArc.active ? 0.85 : 0.34;
       } else {
