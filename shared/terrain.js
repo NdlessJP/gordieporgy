@@ -405,7 +405,9 @@ function buildChunks(squares){
       if (basinSrc && Number.isFinite(basinSrc.x) && Number.isFinite(basinSrc.z)) {
         const wx = centerX + basinSrc.x;
         const wz = centerZ + basinSrc.z;
-        const isLakePondDup = sq.id === 'meadow_camp' && basinSrc.x === -62 && basinSrc.z === -62;
+        const isLakePondDup =
+          (sq.id === 'meadow_camp' && basinSrc.x === -62 && basinSrc.z === -62) ||
+          (sq.id === 'cinder_camp' && basinSrc.x === 62 && basinSrc.z === 62);
         if (!isLakePondDup) {
           meadowBasins.push({
             worldX: wx,
@@ -419,7 +421,9 @@ function buildChunks(squares){
       if (Array.isArray(terr.basins)) {
         for (const bs of terr.basins) {
           if (!Number.isFinite(bs.x) || !Number.isFinite(bs.z)) continue;
-          const isLakeDup = sq.id === 'meadow_camp' && bs.x === -62 && bs.z === -62;
+          const isLakeDup =
+            (sq.id === 'meadow_camp' && bs.x === -62 && bs.z === -62) ||
+            (sq.id === 'cinder_camp' && bs.x === 62 && bs.z === 62);
           if (isLakeDup) continue;
           meadowBasins.push({
             worldX: centerX + bs.x,
@@ -485,8 +489,8 @@ function buildChunks(squares){
         lakeBasins.push({ worldX: wx, worldZ: wz, depth, radius, beachRadius, blendRadius, waterY, kind: it.kind, waterRadius: waterR, squareId: sq.id });
       }
     }
-    // Smoothly flatten the terrain heightmap inside the Meadow Camp radius so the camp ground and tents sit on level terrain
-    if (sq.id === 'meadow_camp') {
+    // Smoothly flatten the terrain heightmap inside the starter camps so tents sit on level terrain (Meadow & Cinder)
+    if (sq.id === 'meadow_camp' || sq.id === 'cinder_camp') {
       const campWorldX = centerX + (sq.spawnPoint?.x ?? sq.groundTexture?.center?.x ?? 0);
       const campWorldZ = centerZ + (sq.spawnPoint?.z ?? sq.groundTexture?.center?.z ?? 0);
       const campRadius = sq.groundTexture?.radius ?? sq.safeZoneRadius ?? 24;
