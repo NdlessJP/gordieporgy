@@ -2098,53 +2098,89 @@ export function createGameScene(container) {
     }
   }
 
-  function createWorkerRig(kind, team) {
-    const rig = new THREE.Group();
-    const bodyMat = team === 'duskborn' ? MAT.guardTabardRough : MAT.guardTabard;
-    const body = new THREE.Mesh(GEO.guardBody, bodyMat);
-    body.position.y = 0.62;
-    body.castShadow = true;
-    rig.add(body);
-    const head = new THREE.Mesh(GEO.guardHead, flatMat('#e8c9a0'));
-    head.position.y = 1.08;
-    head.castShadow = true;
-    rig.add(head);
-    // arm pivot for animation
-    const armPivot = new THREE.Group();
-    armPivot.position.set(0.26, 0.78, 0);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.14), flatMat('#e8c9a0'));
-    arm.position.y = -0.18;
-    arm.castShadow = true;
-    armPivot.add(arm);
-    if (kind === 'blacksmith') {
-      const hammer = new THREE.Group();
-      hammer.position.set(0, -0.38, -0.08);
-      const handle = new THREE.Mesh(GEO.hammerHandle, MAT.barkDark);
-      handle.position.y = -0.12;
-      hammer.add(handle);
-      const headM = new THREE.Mesh(GEO.hammerHead, MAT.iron);
-      headM.position.y = 0.18;
-      headM.castShadow = true;
-      hammer.add(headM);
-      armPivot.add(hammer);
-    } else if (kind === 'cook') {
-      const ladle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 5), MAT.barkDark);
-      ladle.position.set(0, -0.32, -0.14);
-      ladle.rotation.x = 0.4;
-      armPivot.add(ladle);
-    } else {
-      // townsfolk wave: empty hand
+  function createWorkerRig(kind, team, seed = 0) {
+    // ── Workers now use full race models, like guards & camp leaders ──
+    try {
+      const teamRaces = getRacesForTeam(team);
+      const raceIds = teamRaces.map((r) => r.id);
+      const raceId = raceIds[((seed % raceIds.length) + raceIds.length) % raceIds.length] || raceIds[0];
+      const app = createRandomAppearance(team);
+      app.race = raceId;
+      app.gender = seed % 2 === 0 ? 'male' : 'female';
+      // Team-colored outfit for instant faction read
+      const teamOutfitId = team === 'duskborn' ? 'crimson' : 'azure';
+      const teamOutfitIdx = OUTFIT_COLORS.findIndex((o) => o.id === teamOutfitId);
+      if (teamOutfitIdx >= 0) app.outfit = teamOutfitIdx;
+      // Workers wear no helm/weapon clutter — showArmor false keeps cloth tunic
+      const inner = createCharacterMesh(app, 'warrior', { showArmor: false });
+      const owned = inner.userData?.rig?.ownedMaterials;
+      if (owned) for (const m of owned) buildCtx.ownedMaterials.push(m);
+      // Outer wrapper so we keep the same API: rig, armPivot, kind
+      const outer = new THREE.Group();
+      outer.add(inner);
+      outer.userData.inner = inner;
+      outer.userData.team = team;
+      outer.userData.raceId = raceId;
+      // Arm pivot for legacy tick animation — map to character's rightArm if present
+      const armPivot = inner.userData?.rig?.rightArm || new THREE.Group();
+      outer.userData.armPivot = armPivot;
+      outer.userData.kind = kind;
+      // Optional tool prop in hand for readability (small hammer/ladle)
+      try {
+        const hand = inner.userData?.rig?.rightArm || inner;
+        if (kind === 'blacksmith') {
+          const hammer = new THREE.Group();
+          hammer.position.set(0, -0.42, -0.06);
+          const handle = new THREE.Mesh(GEO.hammerHandle, MAT.barkDark);
+          handle.position.y = -0.1;
+          hammer.add(handle);
+          const headM = new THREE.Mesh(GEO.hammerHead, MAT.iron);
+          headM.position.y = 0.2;
+          headM.castShadow = true;
+          hammer.add(headM);
+          hand.add(hammer);
+          outer.userData.tool = hammer;
+        } else if (kind === 'cook') {
+          const ladle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 5), MAT.barkDark);
+          ladle.position.set(0.02, -0.42, -0.12);
+          ladle.rotation.x = 0.35;
+          hand.add(ladle);
+          outer.userData.tool = ladle;
+        }
+      } catch (_) {}
+      const phrases = kind === 'blacksmith' ? ['Clang! Fine edge!', 'Need repairs?', 'Hot forge today!'] : kind === 'cook' ? ['Stew’s ready!', 'Care for a bite?', 'Stirring… mmm!'] : ['Well met!', 'Nice day!', 'Stay safe out there!'];
+      const bubble = makeSpeechSprite(phrases[Math.floor(Math.random() * phrases.length)]);
+      bubble.sprite.position.set(0, 2.45, 0);
+      outer.add(bubble.sprite);
+      return { rig: outer, inner, bubble, phrases, nextChat: 4 + Math.random() * 8, phase: Math.random() * Math.PI * 2 };
+    } catch (e) {
+      console.warn('[campLife] worker mesh fallback', e);
+      const rig = new THREE.Group();
+      const bodyMat = team === 'duskborn' ? MAT.guardTabardRough : MAT.guardTabard;
+      const body = new THREE.Mesh(GEO.guardBody, bodyMat);
+      body.position.y = 0.62;
+      body.castShadow = true;
+      rig.add(body);
+      const head = new THREE.Mesh(GEO.guardHead, flatMat('#e8c9a0'));
+      head.position.y = 1.08;
+      head.castShadow = true;
+      rig.add(head);
+      const armPivot = new THREE.Group();
+      armPivot.position.set(0.26, 0.78, 0);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.14), flatMat('#e8c9a0'));
+      arm.position.y = -0.18;
+      arm.castShadow = true;
+      armPivot.add(arm);
+      rig.add(armPivot);
+      rig.userData.armPivot = armPivot;
+      rig.userData.kind = kind;
+      const phrases = kind === 'blacksmith' ? ['Clang! Fine edge!', 'Need repairs?', 'Hot forge today!'] : kind === 'cook' ? ['Stew’s ready!', 'Care for a bite?', 'Stirring… mmm!'] : ['Well met!', 'Nice day!', 'Stay safe out there!'];
+      const bubble = makeSpeechSprite(phrases[Math.floor(Math.random() * phrases.length)]);
+      bubble.sprite.position.set(0, 2.15, 0);
+      rig.add(bubble.sprite);
+      buildCtx.ownedMaterials.push(bodyMat === MAT.guardTabard ? MAT.guardTabard : MAT.guardTabardRough);
+      return { rig, bubble, phrases, nextChat: 4 + Math.random() * 8, phase: Math.random() * Math.PI * 2 };
     }
-    rig.add(armPivot);
-    rig.userData.armPivot = armPivot;
-    rig.userData.kind = kind;
-    // speech bubble
-    const phrases = kind === 'blacksmith' ? ['Clang! Fine edge!', 'Need repairs?', 'Hot forge today!'] : kind === 'cook' ? ['Stew’s ready!', 'Care for a bite?', 'Stirring… mmm!'] : ['Well met!', 'Nice day!', 'Stay safe out there!'];
-    const bubble = makeSpeechSprite(phrases[Math.floor(Math.random() * phrases.length)]);
-    bubble.sprite.position.set(0, 2.15, 0);
-    rig.add(bubble.sprite);
-    buildCtx.ownedMaterials.push(bodyMat === MAT.guardTabard ? MAT.guardTabard : MAT.guardTabardRough);
-    return { rig, bubble, phrases, nextChat: 4 + Math.random() * 8, phase: Math.random() * Math.PI * 2 };
   }
 
   // Starter camp definitions — hard-coded to preserve existing safeZoneRadius/paths
@@ -2186,7 +2222,8 @@ export function createGameScene(container) {
     const team = camp.team;
     const addWorker = (kind, localX, localZ, yaw) => {
       const wx = camp.centerX + localX, wz = camp.centerZ + localZ;
-      const w = createWorkerRig(kind, team);
+      const seed = hashString(camp.id + ':' + kind) % 1000 + (kind === 'cook' ? 11 : kind === 'blacksmith' ? 7 : 3);
+      const w = createWorkerRig(kind, team, seed);
       w.rig.position.set(wx, getGroundHeight(wx, wz) + 0.02, wz);
       w.rig.rotation.y = yaw;
       campLifeGroup.add(w.rig);
@@ -2657,24 +2694,30 @@ export function createGameScene(container) {
         try { animateCharacterMesh(g.mesh.userData.inner, dt, 0, 0, timeSec, false); } catch (_) {}
       }
     }
-    // Workers: hammer/stir/wave idle loops + occasional speech
+    // Workers: now race-model rigs — hammer/stir/wave via skeleton arms + idle breath
     for (const w of campLife.workers) {
       const t = timeSec + w.phase;
+      // Drive race-model breathing / idle on the inner mesh
+      if (w.inner) { try { animateCharacterMesh(w.inner, dt, 0, 0, timeSec, false); } catch (_) {} }
       if (w.rig.userData.kind === 'blacksmith') {
-        // hammer swing
         const swing = Math.max(0, Math.sin(t * 4.2)) * 0.95;
-        w.rig.userData.armPivot.rotation.x = -swing * 1.1;
-        w.rig.userData.armPivot.rotation.z = swing * 0.4;
+        if (w.rig.userData.armPivot) {
+          w.rig.userData.armPivot.rotation.x = -swing * 1.05;
+          w.rig.userData.armPivot.rotation.z = swing * 0.32;
+        }
       } else if (w.rig.userData.kind === 'cook') {
-        // stir
-        w.rig.userData.armPivot.rotation.y = Math.sin(t * 2.1) * 0.5;
-        w.rig.userData.armPivot.rotation.x = Math.sin(t * 2.1 + 1) * 0.3;
+        if (w.rig.userData.armPivot) {
+          w.rig.userData.armPivot.rotation.y = Math.sin(t * 2.1) * 0.5;
+          w.rig.userData.armPivot.rotation.x = Math.sin(t * 2.1 + 1) * 0.3;
+        }
       } else {
-        // townsfolk idle sway + occasional wave
+        // townsfolk idle sway + wave — sway the outer group
         w.rig.rotation.z = Math.sin(t * 0.9) * 0.04;
         const wave = Math.max(0, Math.sin(t * 1.4 - 1.5));
-        w.rig.userData.armPivot.rotation.z = -wave * 0.9;
-        w.rig.userData.armPivot.rotation.x = wave * 0.6;
+        if (w.rig.userData.armPivot) {
+          w.rig.userData.armPivot.rotation.z = -wave * 0.9;
+          w.rig.userData.armPivot.rotation.x = wave * 0.6;
+        }
       }
       // speech bubble: show 3s every 12-20s if player near
       w.nextChat -= dt;

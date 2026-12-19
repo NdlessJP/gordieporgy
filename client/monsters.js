@@ -19,7 +19,8 @@
 import * as THREE from 'three';
 import { WORLD } from '../shared/constants.js';
 import { getGroundHeight } from '../shared/world.js';
-import { MONSTER_TYPES } from '../shared/constants.js';
+import { MONSTER_TYPES, createRandomAppearance, getRacesForTeam, OUTFIT_COLORS } from '../shared/constants.js';
+import { createCharacterMesh, animateCharacterMesh } from './character.js';
 
 function flatMat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
@@ -518,6 +519,52 @@ function buildMonsterGeometry(tpl) {
     for (const [lx,lz] of [[-0.14,-0.32],[0.14,-0.32],[-0.14,0.32],[0.14,0.32]]) { const pivot=new THREE.Group(); pivot.position.set(lx,0.55,lz); const leg=new THREE.Mesh(legGeo, mainMat); leg.position.y=-0.28; leg.castShadow=true; pivot.add(leg); body.add(pivot); legs.push(pivot); }
     tagHeight=2.05;
   } else if (shape === 'scout' || shape === 'brigand') {
+    // ── Humanoid NPCs now use full race models (same rig as players/NPC leaders) ──
+    try {
+      const isBrigand = shape === 'brigand';
+      // Pick a race deterministically from monster id so each group looks consistent
+      const allRaces = getRacesForTeam(isBrigand ? 'duskborn' : 'dawnsworn');
+      // Brigands get a gruff mix, scouts get their counterpart team
+      const raceIds = allRaces.map(r=>r.id);
+      const hash = [...tpl.id].reduce((a,c)=>a + c.charCodeAt(0), 0) + (tpl.level||1)*13;
+      const raceId = raceIds[hash % raceIds.length] || 'human';
+      const teamForOutfit = isBrigand ? 'duskborn' : 'dawnsworn';
+      const app = createRandomAppearance(teamForOutfit);
+      app.race = raceId;
+      app.gender = hash % 2 === 0 ? 'male' : 'female';
+      // Outfit tint: brigands earthy/rough, scouts team-colored
+      const outfitId = isBrigand ? (hash % 2 === 0 ? 'crimson' : 'earth') : (teamForOutfit === 'duskborn' ? 'crimson' : 'azure');
+      const outfitIdx = OUTFIT_COLORS.findIndex(o=>o.id===outfitId);
+      if (outfitIdx >= 0) app.outfit = outfitIdx;
+      // Hair/outfit hue shifted slightly toward monster palette for visual link
+      const raceMesh = createCharacterMesh(app, isBrigand ? 'warrior' : 'ranger', { showArmor: false });
+      const rig = raceMesh.userData?.rig;
+      const owned = rig?.ownedMaterials;
+      if (owned) for (const m of owned) ownedMaterials.push(m);
+      // Wrap so monster root has consistent .userData.raceMesh for animation
+      body.add(raceMesh);
+      // Keep tag height appropriate for humanoid scale (apply tpl.scale if present)
+      const sc = Number.isFinite(tpl.scale) ? tpl.scale : 1.0;
+      if (sc !== 1.0) raceMesh.scale.setScalar(sc);
+      raceMesh.userData.isRaceNpc = true;
+      body.userData.raceMesh = raceMesh;
+      body.userData.raceRig = rig;
+      // Provide legs array so existing walk anim still works — map to rig legs if available
+      if (rig?.leftLeg) legs.push(rig.leftLeg);
+      if (rig?.rightLeg) legs.push(rig.rightLeg);
+      // Weapon already on rig; tint slightly toward accent if brigand
+      tagHeight = (isBrigand ? 2.45 : 2.35) * sc;
+      const uniformScale = sc;
+      if (uniformScale !== 1.0) {
+        body.scale.setScalar(uniformScale);
+        tagHeight *= 1; // already scaled
+      }
+      // Early return with race mesh — skip generic scale block below by setting flag
+      return { body, shape, legs, spinner, tagHeight, uniformScale, ownedMaterials, isRaceNpc: true };
+    } catch (e) {
+      console.warn('[monster] race mesh fallback for', tpl.id, e);
+    }
+    // fallback primitive if race mesh fails
     const isBrigand=shape==='brigand';
     const cloakMat=flatMat(isBrigand ? tpl.primaryColor : tpl.accentColor); const skinMat=flatMat(isBrigand ? '#8b7355' : '#c9a87a');
     ownedMaterials.push(cloakMat, skinMat);
@@ -668,6 +715,22 @@ export function createMonsterEntity(meta) {
     updateAnimation(dt, speed, timeSec) {
       if (this.dead) return;
       phase += dt * (4 + Math.min(8, speed * 1.4));
+
+      // Race-model humanoids use character rig animation (like players)
+      if (body.userData?.raceMesh) {
+        try {
+          const raceMesh = body.userData.raceMesh;
+          animateCharacterMesh(raceMesh, dt, speed, 0, timeSec, false);
+          if (lungeTimer > 0) {
+            lungeTimer = Math.max(0, lungeTimer - dt);
+            raceMesh.userData.rig.attackTimer = Math.max(raceMesh.userData.rig.attackTimer||0, lungeTimer);
+          }
+        } catch (_) {}
+        // Still bob slightly while walking
+        if (speed > 0.2) body.position.y = Math.abs(Math.sin(phase))*0.04;
+        else body.position.y = Math.sin(timeSec*1.2)*0.02;
+        return;
+      }
 
       if (shape === 'slime') {
         const sq = Math.sin(phase) * (speed > 0.4 ? 0.16 : 0.07);
