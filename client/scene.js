@@ -1629,8 +1629,11 @@ function buildPackedDirtPatch(sq, ctx) {
   const segs = 32;
   const avgH = getGroundHeight(sq.centerX + centerX, sq.centerZ + centerZ);
   const dirtMat = flatMat(color, { roughness: 0.98 });
+  dirtMat.polygonOffset = true;
+  dirtMat.polygonOffsetFactor = -2;
+  dirtMat.polygonOffsetUnits = -2;
   ctx.ownedMaterials.push(dirtMat);
-  // Outer packed-dirt disc deformed to terrain (conforms to hills/basin)
+  // Outer packed-dirt disc deformed to terrain (now flattened inside camp radius, so level)
   const outerGeo = new THREE.CircleGeometry(radius, segs);
   const oPos = outerGeo.attributes.position;
   for (let i = 0; i < oPos.count; i++) {
@@ -1639,7 +1642,7 @@ function buildPackedDirtPatch(sq, ctx) {
     const wx = sq.centerX + centerX + lx;
     const wz = sq.centerZ + centerZ - ly;
     const h = getGroundHeight(wx, wz);
-    oPos.setZ(i, h - avgH + 0.03);
+    oPos.setZ(i, h - avgH + 0.06);
   }
   oPos.needsUpdate = true;
   outerGeo.computeVertexNormals();
@@ -1650,8 +1653,11 @@ function buildPackedDirtPatch(sq, ctx) {
   discMesh.position.set(centerX, avgH, centerZ);
   discMesh.receiveShadow = true;
   discGroup.add(discMesh);
-  // Inner worn center with slightly darker dirt for variation — also terrain-conforming
+  // Inner worn center with slightly darker dirt for variation — also terrain-conforming, offset slightly higher
   const innerMat = flatMat('#8a7155', { roughness: 0.97 });
+  innerMat.polygonOffset = true;
+  innerMat.polygonOffsetFactor = -2;
+  innerMat.polygonOffsetUnits = -2;
   ctx.ownedMaterials.push(innerMat);
   const innerGeo = new THREE.CircleGeometry(radius * 0.62, 24);
   const iPos = innerGeo.attributes.position;
@@ -1661,7 +1667,7 @@ function buildPackedDirtPatch(sq, ctx) {
     const wx = sq.centerX + centerX + lx;
     const wz = sq.centerZ + centerZ - ly;
     const h = getGroundHeight(wx, wz);
-    iPos.setZ(i, h - avgH + 0.045);
+    iPos.setZ(i, h - avgH + 0.07);
   }
   iPos.needsUpdate = true;
   innerGeo.computeVertexNormals();
@@ -1673,23 +1679,28 @@ function buildPackedDirtPatch(sq, ctx) {
   return discGroup;
 }
 
-/** Build winding dirt path mesh — Catmull-Rom curve ribbon conforming to terrain */
+/** Build winding dirt path mesh — Catmull-Rom curve ribbon conforming to terrain (densely subdivided, polygonOffset to prevent clipping) */
 function buildWindingDirtPath(pathDef, sq, ctx) {
   const pts = pathDef.points || [pathDef.from, pathDef.to];
   if (!pts || pts.length < 2) return null;
   const width = pathDef.width || 5;
   const color = pathDef.color || pathDef.pathColor || sq.pathColor || '#c9ad7c';
   const mat = flatMat(color, { roughness: 0.96 });
+  // Prevent z-fighting with green terrain: polygonOffset pushes path slightly forward in depth buffer
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -2;
+  mat.polygonOffsetUnits = -2;
   ctx.ownedMaterials.push(mat);
 
-  // Build CatmullRom curve in local XZ (Y=0), then sample
+  // Build CatmullRom curve in local XZ (Y=0), then sample densely
   const curvePts = pts.map(p => new THREE.Vector3(p.x, 0, p.z));
   const curve = new THREE.CatmullRomCurve3(curvePts);
   curve.tension = 0.35;
-  const divisions = Math.max(24, pts.length * 8);
+  // Densely subdivide along length so every vertex can snap to terrain height (prevents flat plane clipping through hills)
+  const divisions = Math.max(80, pts.length * 16);
   const sampled = curve.getPoints(divisions);
 
-  // Ribbon geometry: two verts per sample (left/right of centerline)
+  // Ribbon geometry: two verts per sample (left/right of centerline) — every vertex snaps to terrain
   const verts = [];
   const indices = [];
   const uvs = [];
@@ -1708,12 +1719,11 @@ function buildWindingDirtPath(pathDef, sq, ctx) {
     const w = (width * 0.5) * taper * (0.95 + Math.sin(i * 0.8) * 0.04);
     const left = cur.clone().add(perp.clone().multiplyScalar(w));
     const right = cur.clone().add(perp.clone().multiplyScalar(-w));
+    // Snap every vertex Y coordinate to getTerrainHeight(x, z) + 0.06 so path rides exactly over hills/basin
     const lh = getGroundHeight(sq.centerX + left.x, sq.centerZ + left.z);
     const rh = getGroundHeight(sq.centerX + right.x, sq.centerZ + right.z);
-    const ch = getGroundHeight(sq.centerX + cur.x, sq.centerZ + cur.z);
-    // verts: left, right with height slightly above terrain to avoid z-fighting
-    verts.push(left.x, lh + 0.025, left.z);
-    verts.push(right.x, rh + 0.025, right.z);
+    verts.push(left.x, lh + 0.06, left.z);
+    verts.push(right.x, rh + 0.06, right.z);
     uvs.push(tAlong, 0);
     uvs.push(tAlong, 1);
   }

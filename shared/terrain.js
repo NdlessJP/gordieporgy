@@ -53,6 +53,7 @@ let poiFlattens = []; // [{ worldX, worldZ, radius, feather, centerH }]
 let meadowHills = []; // [{ worldX, worldZ, height, radius, feather }]
 let meadowBasins = []; // [{ worldX, worldZ, depth, radius, feather }]
 let meadowPerimeterHills = []; // [{ worldX, worldZ, height, radius, feather }]
+let meadowCampFlattens = []; // [{ worldX, worldZ, radius, feather, centerH }] — level camp pad
 
 function smoothHillFactor(dist, radius, feather) {
   const total = radius + feather;
@@ -84,6 +85,22 @@ function applyMeadowSculpt(wx, wz, h) {
       const n = fbm(wx * 0.02, wz * 0.02, 2, 2, 0.5, 1) * 0.35 + 1;
       h += ph.height * f * n;
     }
+  }
+  return h;
+}
+
+function applyCampFlatten(wx, wz, h) {
+  // Smoothly flatten terrain inside Meadow Camp radius so tents sit level
+  for (const fl of meadowCampFlattens) {
+    const d = Math.hypot(wx - fl.worldX, wz - fl.worldZ);
+    const total = fl.radius + fl.feather;
+    if (d >= total) continue;
+    let t;
+    if (d <= fl.radius) t = 1;
+    else t = 1 - (d - fl.radius) / fl.feather;
+    // smoothstep for gentle blend
+    const smooth = t * t * (3 - 2 * t);
+    h = lerp(h, fl.centerH, smooth);
   }
   return h;
 }
@@ -143,6 +160,8 @@ class TerrainChunk {
           }
           // Meadow Camp custom sculpt: ruins hill, pond basin, perimeter rolling hills (override flatten where needed)
           h = applyMeadowSculpt(wx, wz, h);
+          // Smoothly flatten terrain heightmap inside Meadow Camp radius so camp ground and tents sit on level terrain
+          h = applyCampFlatten(wx, wz, h);
           if(worldBounds){
             const eastInner = worldBounds.maxX - E.borderWidth;
             const westInner = worldBounds.minX + E.borderWidth;
@@ -221,6 +240,7 @@ function buildChunks(squares){
   meadowHills = [];
   meadowBasins = [];
   meadowPerimeterHills = [];
+  meadowCampFlattens = [];
   for (const sq of squares) {
     const centerX = (sq.grid?.col ?? sq.col) * 200;
     const centerZ = (sq.grid?.row ?? sq.row) * 200;
@@ -300,6 +320,15 @@ function buildChunks(squares){
         }
       }
     }
+    // Smoothly flatten the terrain heightmap inside the Meadow Camp radius so the camp ground and tents sit on level terrain
+    if (sq.id === 'meadow_camp') {
+      const campWorldX = centerX + (sq.spawnPoint?.x ?? sq.groundTexture?.center?.x ?? 0);
+      const campWorldZ = centerZ + (sq.spawnPoint?.z ?? sq.groundTexture?.center?.z ?? 0);
+      const campRadius = sq.groundTexture?.radius ?? sq.safeZoneRadius ?? 24;
+      const campFeather = sq.groundTexture?.blendRadius ?? sq.groundTexture?.feather ?? 8;
+      const campCenterH = computePOICenterHeight(campWorldX, campWorldZ);
+      meadowCampFlattens.push({ worldX: campWorldX, worldZ: campWorldZ, radius: campRadius, feather: campFeather, centerH: campCenterH });
+    }
   }
   chunksByKey.clear(); chunksList=[];
   for(let r=minR; r<=maxR; r++){
@@ -367,6 +396,7 @@ export function getTerrainHeight(wx,wz){
   }
   // Meadow custom sculpt fallback (when not baked)
   h = applyMeadowSculpt(wx, wz, h);
+  h = applyCampFlatten(wx, wz, h);
   if(bakedBounds){
     const eastInner = bakedBounds.maxX - E.borderWidth;
     const westInner = bakedBounds.minX + E.borderWidth;
