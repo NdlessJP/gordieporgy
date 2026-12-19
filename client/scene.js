@@ -13,7 +13,7 @@
  */
 
 import * as THREE from 'three';
-import { createRandomAppearance, getRacesForTeam, TEAMS, WORLD } from '../shared/constants.js';
+import { createRandomAppearance, getRacesForTeam, OUTFIT_COLORS, TEAMS, WORLD } from '../shared/constants.js';
 import { createRng, getGroundHeight, getGroundNormal, getWorldData, hashString } from '../shared/world.js';
 import { animateCharacterMesh, createCharacterMesh } from './character.js';
 
@@ -1788,6 +1788,11 @@ export function createGameScene(container) {
       app.race = raceId;
       // Alternate gender for visual variety.
       app.gender = seed % 2 === 0 ? 'male' : 'female';
+      // Outfit MUST follow team colors — override random outfit.
+      // azure (0) = Dawnsworn blue, crimson (1) = Duskborn red; fall back to index lookup.
+      const teamOutfitId = team === 'duskborn' ? 'crimson' : 'azure';
+      const teamOutfitIdx = OUTFIT_COLORS.findIndex((o) => o.id === teamOutfitId);
+      if (teamOutfitIdx >= 0) app.outfit = teamOutfitIdx;
       // Keep guard in faction-appropriate palette but vary skin/build slightly.
       const inner = createCharacterMesh(app, 'warrior', { showArmor: false });
       // Track materials for disposal.
