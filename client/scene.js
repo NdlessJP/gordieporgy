@@ -1818,7 +1818,24 @@ export function createGameScene(container) {
     duskSun: new THREE.Color('#ff6a3a'),
     nightSun: new THREE.Color('#3a4a6a'),
   };
-
+  const buildCtx = {
+    teamMats: new Map(),
+    ownedMaterials: [],
+    animatedFlames: [],
+    animatedEmbers: [],
+    safeZoneRings: [],
+    fishingSpots: [],
+    gatheringNodes: [],
+    animatedGlowHerbs: [],
+    animatedRunes: [],
+    swayingFoliage: [],
+    animatedWater: [],
+    floatingProps: [],
+    torchLights: [],
+    sparkleNodes: [],
+    zoneParticles: [],
+    blobShadows: [],
+  };
 
   const camera = new THREE.PerspectiveCamera(
     56,
@@ -1967,24 +1984,6 @@ export function createGameScene(container) {
   const squaresRoot = new THREE.Group();
   squaresRoot.name = 'map_squares';
   const squareGroups = new Map();
-  const buildCtx = {
-    teamMats: new Map(),
-    ownedMaterials: [],
-    animatedFlames: [],
-    animatedEmbers: [],
-    safeZoneRings: [],
-    fishingSpots: [],
-    gatheringNodes: [],
-    animatedGlowHerbs: [],
-    animatedRunes: [],
-    swayingFoliage: [],
-    animatedWater: [],
-    floatingProps: [],
-    torchLights: [],
-    sparkleNodes: [],
-    zoneParticles: [],
-    blobShadows: [],
-  };
 
   for (const sq of worldData.squares) {
     const sqGroup = buildSquareGroup(sq, buildCtx);
