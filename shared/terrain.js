@@ -48,6 +48,46 @@ export const TERRAIN_CFG = {
 // POI flatten cache — built from squares clearings
 let poiFlattens = []; // [{ worldX, worldZ, radius, feather, centerH }]
 
+// Meadow Camp custom sculpting — gentle terrain elevation
+// Populated in buildChunks from square.terrain / square.elevation
+let meadowHills = []; // [{ worldX, worldZ, height, radius, feather }]
+let meadowBasins = []; // [{ worldX, worldZ, depth, radius, feather }]
+let meadowPerimeterHills = []; // [{ worldX, worldZ, height, radius, feather }]
+
+function smoothHillFactor(dist, radius, feather) {
+  const total = radius + feather;
+  if (dist >= total) return 0;
+  if (dist <= radius) return 1;
+  const t = (dist - radius) / feather;
+  return 1 - (t * t * (3 - 2 * t));
+}
+
+function applyMeadowSculpt(wx, wz, h) {
+  // Prominent hill under stone ruins
+  for (const hl of meadowHills) {
+    const d = Math.hypot(wx - hl.worldX, wz - hl.worldZ);
+    const f = smoothHillFactor(d, hl.radius, hl.feather);
+    if (f > 0) h += hl.height * f * (1 - 0.15 * Math.sin(d * 0.35));
+  }
+  // Shallow basin under fishing pond
+  for (const bs of meadowBasins) {
+    const d = Math.hypot(wx - bs.worldX, wz - bs.worldZ);
+    const f = smoothHillFactor(d, bs.radius, bs.feather);
+    if (f > 0) h -= bs.depth * f;
+  }
+  // Rolling hills along zone perimeter to frame horizon
+  for (const ph of meadowPerimeterHills) {
+    const d = Math.hypot(wx - ph.worldX, wz - ph.worldZ);
+    const f = smoothHillFactor(d, ph.radius, ph.feather);
+    if (f > 0) {
+      // gentle rolling with noise variation
+      const n = fbm(wx * 0.02, wz * 0.02, 2, 2, 0.5, 1) * 0.35 + 1;
+      h += ph.height * f * n;
+    }
+  }
+  return h;
+}
+
 function computePOICenterHeight(worldX, worldZ) {
   const E = WORLD.ELEVATION;
   let h = fbm(worldX*E.frequency, worldZ*E.frequency, E.octaves, E.lacunarity, E.persistence, 1) * E.amplitude;
@@ -101,6 +141,8 @@ class TerrainChunk {
               h = lerp(h, poi.centerH, smooth * 0.88);
             }
           }
+          // Meadow Camp custom sculpt: ruins hill, pond basin, perimeter rolling hills (override flatten where needed)
+          h = applyMeadowSculpt(wx, wz, h);
           if(worldBounds){
             const eastInner = worldBounds.maxX - E.borderWidth;
             const westInner = worldBounds.minX + E.borderWidth;
@@ -176,6 +218,9 @@ function buildChunks(squares){
   bakedBounds={ halfX, halfZ, minX, maxX, minZ, maxZ };
   // Build POI flatten list from clearings + big ponds/ruins
   poiFlattens = [];
+  meadowHills = [];
+  meadowBasins = [];
+  meadowPerimeterHills = [];
   for (const sq of squares) {
     const centerX = (sq.grid?.col ?? sq.col) * 200;
     const centerZ = (sq.grid?.row ?? sq.row) * 200;
@@ -186,6 +231,74 @@ function buildChunks(squares){
       const r = cl.r || 10;
       // Feather 7u for smooth blend into surrounding terrain
       poiFlattens.push({ worldX, worldZ, radius: r, feather: 8, centerH: computePOICenterHeight(worldX, worldZ) });
+    }
+    // Meadow Camp gentle terrain elevation: hill at ruins, basin at pond, perimeter rolling hills
+    const terr = sq.terrain || sq.elevation || null;
+    if (terr) {
+      // Prominent hill — raise stone ruins
+      const hillSrc = terr.ruinsHill || terr.hill || terr.hillAtRuins;
+      if (hillSrc && Number.isFinite(hillSrc.x) && Number.isFinite(hillSrc.z)) {
+        const wx = centerX + hillSrc.x;
+        const wz = centerZ + hillSrc.z;
+        meadowHills.push({
+          worldX: wx,
+          worldZ: wz,
+          height: Number.isFinite(hillSrc.height) ? hillSrc.height : 9,
+          radius: hillSrc.radius || 22,
+          feather: hillSrc.feather || 16,
+        });
+      }
+      if (Array.isArray(terr.hills)) {
+        for (const hs of terr.hills) {
+          if (!Number.isFinite(hs.x) || !Number.isFinite(hs.z)) continue;
+          meadowHills.push({
+            worldX: centerX + hs.x,
+            worldZ: centerZ + hs.z,
+            height: hs.height || 8,
+            radius: hs.radius || 20,
+            feather: hs.feather || 14,
+          });
+        }
+      }
+      // Shallow basin — recess fishing pond
+      const basinSrc = terr.pondBasin || terr.basin || terr.basinAtPond;
+      if (basinSrc && Number.isFinite(basinSrc.x) && Number.isFinite(basinSrc.z)) {
+        const wx = centerX + basinSrc.x;
+        const wz = centerZ + basinSrc.z;
+        meadowBasins.push({
+          worldX: wx,
+          worldZ: wz,
+          depth: Number.isFinite(basinSrc.depth) ? basinSrc.depth : 5,
+          radius: basinSrc.radius || 18,
+          feather: basinSrc.feather || 12,
+        });
+      }
+      if (Array.isArray(terr.basins)) {
+        for (const bs of terr.basins) {
+          if (!Number.isFinite(bs.x) || !Number.isFinite(bs.z)) continue;
+          meadowBasins.push({
+            worldX: centerX + bs.x,
+            worldZ: centerZ + bs.z,
+            depth: bs.depth || 4,
+            radius: bs.radius || 16,
+            feather: bs.feather || 12,
+          });
+        }
+      }
+      // Perimeter rolling hills — frame horizon
+      const periList = terr.perimeterHills || terr.perimeter || terr.rollingHills || [];
+      if (Array.isArray(periList)) {
+        for (const ph of periList) {
+          if (!Number.isFinite(ph.x) || !Number.isFinite(ph.z)) continue;
+          meadowPerimeterHills.push({
+            worldX: centerX + ph.x,
+            worldZ: centerZ + ph.z,
+            height: ph.height || 4,
+            radius: ph.radius || 22,
+            feather: ph.feather || 16,
+          });
+        }
+      }
     }
   }
   chunksByKey.clear(); chunksList=[];
@@ -232,7 +345,12 @@ export function getTerrainHeight(wx,wz){
   let ch=chunksByKey.get(key);
   if(ch){
     const h=ch.sampleWorld(wx,wz);
-    if(h!==null) return h;
+    if(h!==null) {
+      // Apply meadow sculpt even when sampling baked (ensures consistent override if baked before custom added)
+      // But bake already includes it, so only apply fallback if not baked; we check terrainReady flag
+      // To avoid double, we trust bake includes it — return directly
+      return h;
+    }
   }
   let h = fbm(wx*E.frequency, wz*E.frequency, E.octaves, E.lacunarity, E.persistence, 1) * E.amplitude;
   const ridge = 1 - Math.abs(fbm(wx*0.005, wz*0.005, 2, 2, 0.5, 1));
@@ -247,6 +365,8 @@ export function getTerrainHeight(wx,wz){
   if (fallbackPOIH !== null) {
     h = lerp(h, fallbackPOIH, fallbackPOIT * 0.88);
   }
+  // Meadow custom sculpt fallback (when not baked)
+  h = applyMeadowSculpt(wx, wz, h);
   if(bakedBounds){
     const eastInner = bakedBounds.maxX - E.borderWidth;
     const westInner = bakedBounds.minX + E.borderWidth;

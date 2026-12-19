@@ -1618,6 +1618,121 @@ function buildWaterEdge(dir, ownedMaterials) {
   return group;
 }
 
+/** Meadow Camp: Packed-dirt ground texture helper — large circular dirt pad under camp */
+function buildPackedDirtPatch(sq, ctx) {
+  const dirtInfo = sq.groundTexture || (sq.groundPatchColor ? { color: sq.groundPatchColor, center: { x: 0, z: 0 }, radius: 26 } : null);
+  if (!dirtInfo) return null;
+  const centerX = dirtInfo.center ? dirtInfo.center.x : 0;
+  const centerZ = dirtInfo.center ? dirtInfo.center.z : 0;
+  const radius = dirtInfo.radius || 26;
+  const color = dirtInfo.color || sq.groundPatchColor || '#a0825a';
+  const segs = 32;
+  const avgH = getGroundHeight(sq.centerX + centerX, sq.centerZ + centerZ);
+  const dirtMat = flatMat(color, { roughness: 0.98 });
+  ctx.ownedMaterials.push(dirtMat);
+  // Outer packed-dirt disc deformed to terrain (conforms to hills/basin)
+  const outerGeo = new THREE.CircleGeometry(radius, segs);
+  const oPos = outerGeo.attributes.position;
+  for (let i = 0; i < oPos.count; i++) {
+    const lx = oPos.getX(i);
+    const ly = oPos.getY(i);
+    const wx = sq.centerX + centerX + lx;
+    const wz = sq.centerZ + centerZ - ly;
+    const h = getGroundHeight(wx, wz);
+    oPos.setZ(i, h - avgH + 0.03);
+  }
+  oPos.needsUpdate = true;
+  outerGeo.computeVertexNormals();
+  const discGroup = new THREE.Group();
+  discGroup.name = 'packed_dirt';
+  const discMesh = new THREE.Mesh(outerGeo, dirtMat);
+  discMesh.rotation.x = -Math.PI / 2;
+  discMesh.position.set(centerX, avgH, centerZ);
+  discMesh.receiveShadow = true;
+  discGroup.add(discMesh);
+  // Inner worn center with slightly darker dirt for variation — also terrain-conforming
+  const innerMat = flatMat('#8a7155', { roughness: 0.97 });
+  ctx.ownedMaterials.push(innerMat);
+  const innerGeo = new THREE.CircleGeometry(radius * 0.62, 24);
+  const iPos = innerGeo.attributes.position;
+  for (let i = 0; i < iPos.count; i++) {
+    const lx = iPos.getX(i);
+    const ly = iPos.getY(i);
+    const wx = sq.centerX + centerX + lx;
+    const wz = sq.centerZ + centerZ - ly;
+    const h = getGroundHeight(wx, wz);
+    iPos.setZ(i, h - avgH + 0.045);
+  }
+  iPos.needsUpdate = true;
+  innerGeo.computeVertexNormals();
+  const inner = new THREE.Mesh(innerGeo, innerMat);
+  inner.rotation.x = -Math.PI / 2;
+  inner.position.set(centerX, avgH, centerZ);
+  inner.receiveShadow = true;
+  discGroup.add(inner);
+  return discGroup;
+}
+
+/** Build winding dirt path mesh — Catmull-Rom curve ribbon conforming to terrain */
+function buildWindingDirtPath(pathDef, sq, ctx) {
+  const pts = pathDef.points || [pathDef.from, pathDef.to];
+  if (!pts || pts.length < 2) return null;
+  const width = pathDef.width || 5;
+  const color = pathDef.color || pathDef.pathColor || sq.pathColor || '#c9ad7c';
+  const mat = flatMat(color, { roughness: 0.96 });
+  ctx.ownedMaterials.push(mat);
+
+  // Build CatmullRom curve in local XZ (Y=0), then sample
+  const curvePts = pts.map(p => new THREE.Vector3(p.x, 0, p.z));
+  const curve = new THREE.CatmullRomCurve3(curvePts);
+  curve.tension = 0.35;
+  const divisions = Math.max(24, pts.length * 8);
+  const sampled = curve.getPoints(divisions);
+
+  // Ribbon geometry: two verts per sample (left/right of centerline)
+  const verts = [];
+  const indices = [];
+  const uvs = [];
+  for (let i = 0; i < sampled.length; i++) {
+    const cur = sampled[i];
+    // tangent for perpendicular
+    let tangent;
+    if (i === 0) tangent = sampled[1].clone().sub(cur).normalize();
+    else if (i === sampled.length - 1) tangent = cur.clone().sub(sampled[i - 1]).normalize();
+    else tangent = sampled[i + 1].clone().sub(sampled[i - 1]).normalize();
+    // perp in XZ plane: (-tz, tx)
+    const perp = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize();
+    // width variation: slight taper at ends + winding wobble
+    const tAlong = i / (sampled.length - 1);
+    const taper = tAlong < 0.12 ? 0.7 + tAlong / 0.12 * 0.3 : tAlong > 0.88 ? 0.7 + (1 - tAlong) / 0.12 * 0.3 : 1;
+    const w = (width * 0.5) * taper * (0.95 + Math.sin(i * 0.8) * 0.04);
+    const left = cur.clone().add(perp.clone().multiplyScalar(w));
+    const right = cur.clone().add(perp.clone().multiplyScalar(-w));
+    const lh = getGroundHeight(sq.centerX + left.x, sq.centerZ + left.z);
+    const rh = getGroundHeight(sq.centerX + right.x, sq.centerZ + right.z);
+    const ch = getGroundHeight(sq.centerX + cur.x, sq.centerZ + cur.z);
+    // verts: left, right with height slightly above terrain to avoid z-fighting
+    verts.push(left.x, lh + 0.025, left.z);
+    verts.push(right.x, rh + 0.025, right.z);
+    uvs.push(tAlong, 0);
+    uvs.push(tAlong, 1);
+  }
+  for (let i = 0; i < sampled.length - 1; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    indices.push(a, c, b);
+    indices.push(b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  mesh.name = `dirt_path:${pathDef.id || 'winding'}`;
+  return mesh;
+}
+
 /**
  * Assemble one complete map square inside its own `THREE.Group`.
  * Can be shown/hidden independently later as the world expands.
@@ -1670,24 +1785,36 @@ function buildSquareGroup(sq, ctx) {
   ground.receiveShadow = true;
   group.add(ground);
 
-  // 2. Ground patches disabled on deformed terrain (caused floating green hexagons clipping through heightmap)
-  // Previously these were flat 7-gon discs at center height that z-fight on slopes — removed.
-  if (false && sq.groundPatchColor && sq.patches.length > 0) {
-    const patchMat = flatMat(sq.groundPatchColor, { roughness: 0.98 });
-    ctx.ownedMaterials.push(patchMat);
-    for (const p of sq.patches) {
-      const m = new THREE.Mesh(new THREE.CircleGeometry(p.r, 7), patchMat);
-      m.rotation.x = -Math.PI / 2;
-      m.rotation.z = p.rot;
-      const gy = getGroundHeight(sq.centerX + p.x, sq.centerZ + p.z);
-      m.position.set(p.x, gy + 0.015, p.z);
-      m.receiveShadow = true;
-      group.add(m);
+  // 2. Packed-dirt ground texture under Meadow Camp + winding dirt paths
+  // Meadow Camp: large packed-dirt disc under camp plaza
+  if (sq.id === 'meadow_camp' && (sq.groundTexture || sq.groundPatchColor)) {
+    const dirt = buildPackedDirtPatch(sq, ctx);
+    if (dirt) group.add(dirt);
+  } else if (sq.groundPatchColor && sq.patches.length > 0) {
+    // Fallback ground patches disabled on deformed terrain (would z-fight) — kept for flat terrain debug
+    if (!(WORLD.ELEVATION && WORLD.ELEVATION.enabled)) {
+      const patchMat = flatMat(sq.groundPatchColor, { roughness: 0.98 });
+      ctx.ownedMaterials.push(patchMat);
+      for (const p of sq.patches) {
+        const m = new THREE.Mesh(new THREE.CircleGeometry(p.r, 7), patchMat);
+        m.rotation.x = -Math.PI / 2;
+        m.rotation.z = p.rot;
+        const gy = getGroundHeight(sq.centerX + p.x, sq.centerZ + p.z);
+        m.position.set(p.x, gy + 0.015, p.z);
+        m.receiveShadow = true;
+        group.add(m);
+      }
     }
   }
 
-  // 3. Paths disabled — will be redesigned later
-  if (false && sq.paths.length > 0) {
+  // 3. Winding dirt paths — connect camp ↔ dock pond ↔ stone ruins (Meadow Camp redesign)
+  if (sq.dirtPaths && sq.dirtPaths.length > 0) {
+    for (const dp of sq.dirtPaths) {
+      const pathMesh = buildWindingDirtPath(dp, sq, ctx);
+      if (pathMesh) group.add(pathMesh);
+    }
+  } else if (false && sq.paths.length > 0) {
+    // Legacy cardinal paths disabled — will be redesigned later
     const pathMat = flatMat(sq.pathColor, { roughness: 0.95 });
     ctx.ownedMaterials.push(pathMat);
     const pw = WORLD.PATH_WIDTH;
@@ -1718,7 +1845,6 @@ function buildSquareGroup(sq, ctx) {
       group.add(strip);
     }
 
-    // Center hub joining incoming path segments
     const hubR = sq.type === 'camp' ? WORLD.CAMP_PLAZA_RADIUS : pw * 0.65;
     const hub = new THREE.Mesh(new THREE.CircleGeometry(hubR, 12), pathMat);
     hub.rotation.x = -Math.PI / 2;

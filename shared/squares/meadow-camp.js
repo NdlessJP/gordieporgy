@@ -4,6 +4,11 @@
  * Bright green grass, wildflowers, leafy trees, and a tidy blue-bannered camp.
  * All coordinates are local offsets from this square's center (0, 0).
  * Clean, open starter experience — trees ring the meadow, camp reads instantly.
+ *
+ * Redesign: Strong visual hierarchy — 4–5 dense forest groves + rock clusters
+ * with wide open meadows between; packed-dirt ground under camp + winding dirt
+ * paths connecting camp ↔ pond ↔ ruins; gentle terrain sculpt (ruins hill, pond
+ * basin, perimeter rolling hills).
  */
 
 export default {
@@ -20,10 +25,106 @@ export default {
   safeZoneRadius: 24,
 
   groundColor: '#5da84c',
-  groundPatchColor: null,
+  // Packed-dirt ground texture under Meadow Camp (warm worn earth)
+  groundPatchColor: '#a0825a',
+  // Additional packed-dirt texture config for client scene rendering
+  groundTexture: {
+    type: 'packed_dirt',
+    center: { x: 0, z: 0 },
+    radius: 28,
+    color: '#a0825a',
+    blendRadius: 8,
+  },
   pathColor: '#c9ad7c',
   cliffColor: '#76828a',
   paths: ['east', 'south'],
+
+  // Winding dirt paths connecting camp ↔ dock pond ↔ stone ruins
+  dirtPaths: [
+    {
+      id: 'camp_to_pond',
+      from: { x: 0, z: 0 },
+      to: { x: -62, z: -62 },
+      width: 5.5,
+      winding: true,
+      points: [
+        { x: 0, z: 0 },
+        { x: -12, z: -10 },
+        { x: -24, z: -22 },
+        { x: -35, z: -34 },
+        { x: -48, z: -48 },
+        { x: -62, z: -62 },
+      ],
+      color: '#b8a078',
+    },
+    {
+      id: 'camp_to_ruins',
+      from: { x: 0, z: 0 },
+      to: { x: 62, z: -62 },
+      width: 5.5,
+      winding: true,
+      points: [
+        { x: 0, z: 0 },
+        { x: 12, z: -12 },
+        { x: 26, z: -24 },
+        { x: 38, z: -38 },
+        { x: 52, z: -50 },
+        { x: 62, z: -62 },
+      ],
+      color: '#b8a078',
+    },
+    {
+      id: 'pond_to_ruins',
+      from: { x: -62, z: -62 },
+      to: { x: 62, z: -62 },
+      width: 4.2,
+      winding: true,
+      points: [
+        { x: -62, z: -62 },
+        { x: -38, z: -58 },
+        { x: -12, z: -54 },
+        { x: 12, z: -55 },
+        { x: 36, z: -58 },
+        { x: 62, z: -62 },
+      ],
+      color: '#a08a6a',
+    },
+  ],
+
+  // Gentle terrain elevation — ruins hill, pond basin, perimeter rolling hills
+  terrain: {
+    // Raise the stone ruins onto a prominent hill
+    ruinsHill: { x: 62, z: -62, height: 10, radius: 22, feather: 16 },
+    // Recess the fishing pond into a shallow basin
+    pondBasin: { x: -62, z: -62, depth: 5, radius: 18, feather: 12 },
+    // Rolling hills along zone perimeter to frame the horizon
+    perimeterHills: [
+      { x: 0, z: 82, height: 4.5, radius: 24, feather: 18 },
+      { x: -82, z: 0, height: 4.2, radius: 22, feather: 16 },
+      { x: 82, z: 0, height: 4.0, radius: 22, feather: 16 },
+      { x: -70, z: 70, height: 3.8, radius: 20, feather: 14 },
+      { x: 70, z: 68, height: 3.6, radius: 20, feather: 14 },
+      { x: -45, z: -82, height: 3.2, radius: 18, feather: 12 },
+      { x: 45, z: 82, height: 3.4, radius: 18, feather: 12 },
+      { x: 0, z: -82, height: 3.0, radius: 18, feather: 12 },
+    ],
+  },
+
+  // Legacy elevation alias for terrain.js compatibility
+  elevation: {
+    ruinsHill: { x: 62, z: -62, height: 10, radius: 22, feather: 16 },
+    pondBasin: { x: -62, z: -62, depth: 5, radius: 18, feather: 12 },
+    perimeterHills: [
+      { x: 0, z: 82, height: 4.5, radius: 24, feather: 18 },
+      { x: -82, z: 0, height: 4.2, radius: 22, feather: 16 },
+      { x: 82, z: 0, height: 4.0, radius: 22, feather: 16 },
+      { x: -70, z: 70, height: 3.8, radius: 20, feather: 14 },
+      { x: 70, z: 68, height: 3.6, radius: 20, feather: 14 },
+      { x: -45, z: -82, height: 3.2, radius: 18, feather: 12 },
+      { x: 45, z: 82, height: 3.4, radius: 18, feather: 12 },
+      { x: 0, z: -82, height: 3.0, radius: 18, feather: 12 },
+    ],
+  },
 
   // POI clearings so scatter respects them
   clearings: [
@@ -110,16 +211,29 @@ export default {
     ],
 
     scatter: [
-      // Trees ring the outer meadow — center stays open & readable
-      { kind: 'leafy_tree', count: 20, minScale: 0.95, maxScale: 1.35, minRadius: 36 },
-      { kind: 'pine_tree', count: 6, minScale: 0.9, maxScale: 1.3, minRadius: 58 },
-      // Light underbrush — no longer wall-to-wall
-      { kind: 'bush', count: 16, minScale: 0.8, maxScale: 1.25, minRadius: 34 },
-      { kind: 'flower', count: 28, minScale: 0.9, maxScale: 1.25, minRadius: 30 },
-      { kind: 'rock', count: 8, minScale: 0.8, maxScale: 1.2, minRadius: 38 },
-      { kind: 'fallen_log', count: 2, minScale: 0.9, maxScale: 1.2, minRadius: 44 },
-      { kind: 'tall_grass', count: 18, minScale: 0.9, maxScale: 1.25, minRadius: 32 },
-      { kind: 'field_stones', count: 6, minScale: 0.9, maxScale: 1.15, minRadius: 36 },
+      // === Dense forest groves & rock clusters — strong visual hierarchy ===
+      // 4–5 dense forest groves and rock clusters, leaving wide, clean open meadows between them
+      // Grove clustering via ringAround; wide open meadows preserved by large minRadius on ambient accents
+      // Tree/rock scales vary from 0.7x to 2.2x for strong hierarchy
+
+      // Grove 1: NW dense leafy forest grove near Petalfair clearing (forest grove)
+      { kind: 'leafy_tree', count: 14, minScale: 0.7, maxScale: 2.2, ringAround: { x: -62, z: 38, minR: 3, maxR: 20 } },
+      // Grove 2: NE pine grove along eastern meadow edge (forest grove)
+      { kind: 'pine_tree', count: 12, minScale: 0.7, maxScale: 2.2, ringAround: { x: 58, z: 42, minR: 4, maxR: 18 } },
+      // Grove 3: SW mixed woodland grove behind pond basin (forest grove)
+      { kind: 'leafy_tree', count: 12, minScale: 0.7, maxScale: 2.2, ringAround: { x: -48, z: -18, minR: 4, maxR: 16 } },
+      // Rock Cluster 1: SE stone cluster framing ruins hill foot (rock cluster)
+      { kind: 'rock', count: 12, minScale: 0.7, maxScale: 2.2, ringAround: { x: 68, z: 12, minR: 3, maxR: 14 } },
+      // Rock Cluster 2: NW boulder field near overlook (rock cluster)
+      { kind: 'boulder', count: 6, minScale: 0.8, maxScale: 2.0, ringAround: { x: -58, z: -28, minR: 2, maxR: 12 } },
+
+      // Sparse ambient accents — kept minimal to preserve wide open meadows between groves
+      { kind: 'bush', count: 6, minScale: 0.8, maxScale: 1.4, minRadius: 42 },
+      { kind: 'flower', count: 10, minScale: 0.9, maxScale: 1.3, minRadius: 48 },
+      { kind: 'tall_grass', count: 8, minScale: 0.9, maxScale: 1.3, minRadius: 44 },
+      // Understory variety with wide scale range
+      { kind: 'field_stones', count: 4, minScale: 0.7, maxScale: 1.9, minRadius: 46 },
+      { kind: 'fallen_log', count: 2, minScale: 0.9, maxScale: 1.8, minRadius: 50 },
     ],
   },
 
