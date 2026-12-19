@@ -3039,6 +3039,23 @@ export function createGameScene(container) {
       });
     }
 
+    // ── Corpse loot sparkle + ring pulse (golden cue within melee range) ──
+    for (const corpseEntry of corpseMap.values()) {
+      if (!corpseEntry || !corpseEntry.sparkle) continue;
+      if (!corpseEntry.sparkle.visible) continue;
+      const ring = corpseEntry.ring;
+      if (ring) {
+        ring.material.opacity = 0.22 + Math.sin(timeSec * 2.6 + corpseEntry.root.position.x * 0.01) * 0.12;
+        ring.scale.setScalar(1 + Math.sin(timeSec * 1.9) * 0.07);
+        ring.rotation.z = timeSec * 0.6;
+      }
+      corpseEntry.sparkle.rotation.y += dt * 0.9;
+      corpseEntry.sparkle.position.y = 0.6 + Math.sin(timeSec * 1.8 + corpseEntry.root.position.x * 0.05) * 0.12;
+      // twinkle opacity
+      corpseEntry.sparkMat.opacity = 0.78 + Math.sin(timeSec * 3.2) * 0.18;
+      corpseEntry.sparkMat.size = 0.20 + Math.sin(timeSec * 2.0) * 0.04;
+    }
+
     // ── Ambient zone particles (dust/pollen/wisps) ──
     for (const pm of (buildCtx.zoneParticles || [])) {
       pm.position.y += pm.userData.riseSpeed * dt;
@@ -3476,6 +3493,141 @@ export function createGameScene(container) {
     return 0.4 - (t-0.85)/0.15*0.1;
   }
 
+  // ── Corpse loot: tipped bodies + golden sparkle particles ──
+  const corpsesGroup = new THREE.Group();
+  corpsesGroup.name = 'corpses';
+  scene.add(corpsesGroup);
+  const corpseMap = new Map(); // corpseId -> { root, sparkle, hitbox }
+
+  function createCorpseMesh(corpse) {
+    const root = new THREE.Group();
+    root.name = `corpse:${corpse.id}`;
+    // Tipped body — simple low-poly capsule lying on side, tinted by monster accent
+    const tpl = (()=>{ try{ const { MONSTER_TYPES } = (()=>{ try{ return {MONSTER_TYPES: {}} }catch{return{}}})(); return null; }catch{return null}})();
+    const isElite = false;
+    const radius = 0.55;
+    const bodyLen = 1.15;
+    const bodyGeo = new THREE.CapsuleGeometry(radius*0.65, bodyLen, 4, 8);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: '#7a7a78', roughness: 0.92, flatShading: true });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.rotation.z = Math.PI/2;
+    body.position.y = 0.22;
+    body.castShadow = true;
+    root.add(body);
+
+    const headGeo = new THREE.SphereGeometry(0.28, 6, 6);
+    const headMat = new THREE.MeshStandardMaterial({ color: '#6b6b6a', roughness: 0.95, flatShading: true });
+    const head = new THREE.Mesh(headGeo, headMat);
+    head.position.set(bodyLen*0.72, 0.24, 0);
+    root.add(head);
+
+    // Desaturate tint via darker mat
+    root.userData.bodyMat = bodyMat;
+    root.userData.headMat = headMat;
+    buildCtx.ownedMaterials.push(bodyMat, headMat);
+
+    // Hitbox for click raycast (cylinder lying flat)
+    const hitGeo = new THREE.CylinderGeometry(1.05, 1.05, 1.6, 8);
+    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+    const hitbox = new THREE.Mesh(hitGeo, hitMat);
+    hitbox.rotation.z = Math.PI/2;
+    hitbox.position.y = 0.35;
+    hitbox.userData.entityKind = 'corpse';
+    hitbox.userData.corpseId = corpse.id;
+    hitbox.userData.entityId = corpse.id;
+    root.add(hitbox);
+
+    // Golden sparkle particles (Points)
+    const sparkleCount = 10;
+    const pos = [];
+    for(let i=0;i<sparkleCount;i++){
+      const ang = (i/sparkleCount)*Math.PI*2;
+      const r = 0.35 + Math.random()*0.55;
+      pos.push(Math.cos(ang)*r, 0.55 + Math.random()*0.9, Math.sin(ang)*r*0.6);
+    }
+    const sparkGeo = new THREE.BufferGeometry();
+    sparkGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const sparkMat = new THREE.PointsMaterial({ color: '#fde68a', size: 0.22, transparent: true, opacity: 0.95, sizeAttenuation: true, depthWrite: false });
+    buildCtx.ownedMaterials.push(sparkMat);
+    const sparkle = new THREE.Points(sparkGeo, sparkMat);
+    sparkle.userData.baseY = 0;
+    sparkle.userData.phases = Array.from({length:sparkleCount}, ()=> Math.random()*Math.PI*2);
+    root.add(sparkle);
+
+    // Small pulsing ring on ground to hint interactable
+    const ringMat = new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+    buildCtx.ownedMaterials.push(ringMat);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.85, 16), ringMat);
+    ring.rotation.x = -Math.PI/2;
+    ring.position.y = 0.045;
+    root.add(ring);
+    root.userData.ring = ring;
+
+    return { root, hitbox, sparkle, ring, sparkMat, sparkGeo };
+  }
+
+  function syncCorpses(snapshotCorpses) {
+    const nowSec = performance.now()/1000;
+    const wanted = new Set();
+    if (Array.isArray(snapshotCorpses)) {
+      for (const c of snapshotCorpses) {
+        if (!c || !c.id) continue;
+        wanted.add(c.id);
+        let entry = corpseMap.get(c.id);
+        if (!entry) {
+          entry = createCorpseMesh(c);
+          const gH = (()=>{ try{ return getGroundHeight(c.x, c.z);}catch{return 0}})();
+          entry.root.position.set(c.x, gH, c.z);
+          entry.root.rotation.y = c.yaw || 0;
+          corpsesGroup.add(entry.root);
+          corpseMap.set(c.id, entry);
+        } else {
+          // update position/yaw (corpse doesn't move but keep)
+          const gH = (()=>{ try{ return getGroundHeight(c.x, c.z);}catch{return 0}})();
+          entry.root.position.set(c.x, gH, c.z);
+          entry.root.rotation.y = c.yaw || 0;
+          // update hitbox corpseId
+          if (entry.hitbox) { entry.hitbox.userData.corpseId = c.id; entry.hitbox.userData.entityId = c.id; }
+        }
+        // visibility based on hasLoot (sparkle cue)
+        const hasLoot = Boolean(c.hasLoot);
+        entry.sparkle.visible = hasLoot;
+        entry.ring.visible = hasLoot;
+        if (entry.ring) {
+          entry.ring.material.opacity = 0.26 + Math.sin(nowSec*2.4 + c.x)*0.14;
+          entry.ring.scale.setScalar(1 + Math.sin(nowSec*1.9)*0.06);
+        }
+        if (entry.sparkle) {
+          // bob sparkles
+          const posAttr = entry.sparkle.geometry.attributes.position;
+          // keep positions but animate y slightly via root offset
+          entry.sparkle.position.y = Math.sin(nowSec*1.7 + c.x*0.1)*0.08;
+          entry.sparkMat.opacity = 0.75 + Math.sin(nowSec*2.6)*0.2;
+        }
+      }
+    }
+    // remove stale
+    for (const [id, entry] of [...corpseMap.entries()]) {
+      if (!wanted.has(id)) {
+        corpsesGroup.remove(entry.root);
+        try { entry.sparkGeo.dispose(); } catch {}
+        corpseMap.delete(id);
+      }
+    }
+  }
+
+  function getCorpseHitboxes() {
+    const out = [];
+    for (const entry of corpseMap.values()) {
+      if (entry.hitbox) out.push(entry.hitbox);
+    }
+    return out;
+  }
+
+  function getCorpseById(id) {
+    return corpseMap.get(id) || null;
+  }
+
   return {
     scene,
     camera,
@@ -3483,6 +3635,8 @@ export function createGameScene(container) {
     playersGroup,
     monstersGroup,
     vfxGroup,
+    corpsesGroup,
+    corpses: corpseMap,
     squaresRoot,
     squareGroups,
     scenery: worldData, // kept alias for compatibility
@@ -3494,6 +3648,9 @@ export function createGameScene(container) {
     setSquareVisible,
     setDistanceCulling,
     setTargetRing,
+    syncCorpses,
+    getCorpseHitboxes,
+    getCorpseById,
     updateEnvironment,
     spawnFootstepDust,
     spawnRipple,

@@ -36,6 +36,10 @@ import {
   WS_PATH,
   computePlayerStats,
   getResourceSpec,
+  getItemQualitySpec,
+  getItemSpec,
+  GATHERING,
+  LOOT,
   validateAppearance,
   validateClassId,
   validateClasses,
@@ -43,8 +47,6 @@ import {
   validatePlayerName,
   RECIPES,
   getRecipeSpec,
-  getItemSpec,
-  GATHERING,
 } from '../shared/constants.js';
 import {
   findNearestTeamCamp,
@@ -75,6 +77,7 @@ import {
   serializeQuestState,
 } from './quests.js';
 import {
+  addItemToBag,
   createPlayerInventory,
   getEquippedWeaponQuality,
   grantMonsterDropsToPlayer,
@@ -82,6 +85,7 @@ import {
   handleInventoryEquip,
   handleInventoryUnequip,
   handleInventoryUse,
+  rollMonsterDrops,
   serializeInventoryState,
   updateCachedEquipStats,
   removeItemsFromBag,
@@ -378,6 +382,294 @@ function initMonsters() {
 }
 initMonsters();
 
+// Corpse loot: tipped body holds rolled gold + 1-4 item slots for 60s, F / click to open
+const corpses = new Map(); // corpseId -> { id, monsterId, monsterType, x, z, yaw, loot:{ gold, items:[{slot,itemId,qty}] }, createdAt, expiresAt, killerId }
+
+function isCorpseEmpty(corpse) {
+  return corpse.loot.gold <= 0 && corpse.loot.items.length === 0;
+}
+
+function createCorpseForMonster(monster, killerPlayer) {
+  const tpl = MONSTER_TYPES[monster.type];
+  // Dummy targets never drop loot corpses
+  if (!tpl || tpl.isDummy) return null;
+  const roll = rollMonsterDrops(monster.type);
+  // Build loot slots (server keeps slot indices stable for LOOT_TAKE)
+  const lootItems = roll.items.map((d, i) => ({ slot: i, itemId: d.itemId, qty: d.qty }));
+  // Spec: coins + 1-4 item slots — cap at LOOT.MAX_SLOTS, even if roll had more (rare ~5-10%)
+  const capped = lootItems.slice(0, LOOT.MAX_SLOTS);
+  const corpseId = `c:${monster.id}`;
+  const now = Date.now();
+  const corpse = {
+    id: corpseId,
+    monsterId: monster.id,
+    monsterType: monster.type,
+    x: monster.x,
+    z: monster.z,
+    yaw: monster.yaw || 0,
+    loot: { gold: roll.gold || 0, items: capped },
+    createdAt: now,
+    expiresAt: now + LOOT.CORPSE_DURATION_MS,
+    killerId: killerPlayer ? killerPlayer.id : null,
+  };
+  corpses.set(corpseId, corpse);
+  // Keep monster dead but without its own respawnTimer until corpse clears
+  monster.corpseId = corpseId;
+  monster.respawnTimer = 0;
+  return corpse;
+}
+
+function removeCorpseAndQueueRespawn(corpse, reason = 'looted') {
+  if (!corpse) return;
+  corpses.delete(corpse.id);
+  const monster = monsters.get(corpse.monsterId);
+  if (monster) {
+    monster.corpseId = null;
+    const tpl = MONSTER_TYPES[monster.type];
+    // After corpse is gone (looted or timed), respawn after normal tpl delay (keeps farm rhythm)
+    monster.respawnTimer = tpl ? tpl.respawnSeconds : 12;
+  }
+}
+
+function serializeCorpseForSnapshot(corpse, now) {
+  const remainsMs = Math.max(0, corpse.expiresAt - now);
+  return {
+    id: corpse.id,
+    monsterId: corpse.monsterId,
+    monsterType: corpse.monsterType,
+    x: Math.round(corpse.x * 1000) / 1000,
+    z: Math.round(corpse.z * 1000) / 1000,
+    yaw: Math.round((corpse.yaw || 0) * 1000) / 1000,
+    gold: corpse.loot.gold || 0,
+    items: corpse.loot.items.map((it) => ({ slot: it.slot, itemId: it.itemId, qty: it.qty })),
+    itemCount: corpse.loot.items.length,
+    hasLoot: corpse.loot.gold > 0 || corpse.loot.items.length > 0,
+    remainsMs,
+    killerId: corpse.killerId || null,
+  };
+}
+
+function serializeCorpsesSnapshot(now) {
+  const out = [];
+  for (const corpse of corpses.values()) {
+    // Only include corpses that still have loot for sparkle cue; empty is removed immediately
+    if (corpse.loot.gold > 0 || corpse.loot.items.length > 0) {
+      out.push(serializeCorpseForSnapshot(corpse, now));
+    }
+  }
+  return out;
+}
+
+function serializeLootStateForPlayer(player, corpse) {
+  if (!corpse) return null;
+  const items = corpse.loot.items.map((it) => {
+    const spec = getItemSpec(it.itemId);
+    const qSpec = spec ? getItemQualitySpec(spec.quality) : null;
+    return {
+      slot: it.slot,
+      itemId: it.itemId,
+      qty: it.qty,
+      name: spec ? spec.name : it.itemId,
+      type: spec ? spec.type : 'material',
+      quality: spec ? spec.quality : 'crude',
+      qualityColor: qSpec ? qSpec.color : '#9ca3af',
+      borderColor: qSpec ? qSpec.borderColor : '#9ca3af',
+      description: spec ? spec.description : '',
+      maxStack: spec ? spec.maxStack : 1,
+    };
+  });
+  return {
+    corpseId: corpse.id,
+    monsterType: corpse.monsterType,
+    gold: corpse.loot.gold || 0,
+    items,
+    remainsMs: Math.max(0, corpse.expiresAt - Date.now()),
+  };
+}
+
+function canPlayerLootCorpse(player, corpse) {
+  if (!player || !corpse) return { ok: false, error: 'No corpse.' };
+  if (player.dead) return { ok: false, error: 'You cannot loot while defeated.' };
+  const dx = player.state.x - corpse.x;
+  const dz = player.state.z - corpse.z;
+  const d = Math.hypot(dx, dz);
+  if (d > LOOT.INTERACT_RANGE + 0.6) {
+    return { ok: false, error: `Too far to loot (${d.toFixed(1)}m)` };
+  }
+  if (corpse.loot.gold <= 0 && corpse.loot.items.length === 0) {
+    return { ok: false, error: 'That corpse is empty.' };
+  }
+  return { ok: true };
+}
+
+function handleLootOpen(player, msg) {
+  const corpseId = typeof msg.corpseId === 'string' ? msg.corpseId : '';
+  const corpse = corpses.get(corpseId);
+  if (!corpse) {
+    sendJson(player.ws, { type: MSG.LOOT_STATE, corpseId, ok: false, message: 'That corpse has already vanished.' });
+    return;
+  }
+  const check = canPlayerLootCorpse(player, corpse);
+  if (!check.ok) {
+    sendJson(player.ws, { type: MSG.LOOT_STATE, corpseId, ok: false, message: check.error });
+    return;
+  }
+  const lootState = serializeLootStateForPlayer(player, corpse);
+  sendJson(player.ws, { type: MSG.LOOT_STATE, ok: true, ...lootState });
+}
+
+function handleLootTake(player, msg) {
+  const corpseId = typeof msg.corpseId === 'string' ? msg.corpseId : '';
+  const slot = Number.isInteger(msg.slot) ? msg.slot : (Number.isInteger(msg.slotIndex) ? msg.slotIndex : -1);
+  const corpse = corpses.get(corpseId);
+  if (!corpse) {
+    sendJson(player.ws, { type: MSG.LOOT_STATE, corpseId, ok: false, message: 'That corpse has already vanished.' });
+    return;
+  }
+  const check = canPlayerLootCorpse(player, corpse);
+  if (!check.ok) {
+    sendJson(player.ws, { type: MSG.LOOT_STATE, corpseId, ok: false, message: check.error });
+    return;
+  }
+  let transferred = null;
+  let goldTaken = 0;
+  // Gold is separate: client may request slot === 'gold' or -1 sentinel to take coins alone
+  if (slot === -1 || msg.takeGold === true || (typeof slot === 'string' && slot === 'gold')) {
+    if (corpse.loot.gold > 0) {
+      goldTaken = corpse.loot.gold;
+      player.gold = (player.gold || 0) + goldTaken;
+      corpse.loot.gold = 0;
+    }
+  } else {
+    const idx = corpse.loot.items.findIndex((it) => it.slot === slot);
+    if (idx < 0) {
+      sendJson(player.ws, { type: MSG.LOOT_STATE, corpseId, ok: false, message: 'That loot slot is empty.', ...serializeLootStateForPlayer(player, corpse) });
+      return;
+    }
+    const lootSlot = corpse.loot.items[idx];
+    const spec = getItemSpec(lootSlot.itemId);
+    if (!spec) {
+      corpse.loot.items.splice(idx, 1);
+      sendJson(player.ws, { type: MSG.LOOT_STATE, ok: true, ...serializeLootStateForPlayer(player, corpse) });
+      sendInventoryState(player);
+      return;
+    }
+    // Try to fit into 24-slot bag (stacking)
+    const res = addItemToBag(player.inventory.bag, lootSlot.itemId, lootSlot.qty);
+    if (res.added <= 0) {
+      sendJson(player.ws, { type: MSG.LOOT_STATE, corpseId, ok: false, message: 'Inventory full — cannot loot that item.', ...serializeLootStateForPlayer(player, corpse) });
+      return;
+    }
+    // Partial stack fit (e.g., maxStack limit) — keep remainder in corpse slot
+    if (res.lost > 0) {
+      lootSlot.qty = res.lost;
+      transferred = { itemId: lootSlot.itemId, qty: res.added };
+    } else {
+      corpse.loot.items.splice(idx, 1);
+      transferred = { itemId: lootSlot.itemId, qty: res.added };
+    }
+    // Also sweep gold into same take when single-click includes coins? For UX, taking any item does NOT auto-take gold — player clicks gold row separately (spec: coins + 1-4 slots). Keep distinct.
+  }
+
+  // If corpse now empty, remove and queue monster respawn
+  if (isCorpseEmpty(corpse)) {
+    // If we took gold separately and items remain, don't despawn yet unless truly empty
+    // Handled above — only emptiness triggers removal
+    removeCorpseAndQueueRespawn(corpse, 'looted');
+    // Notify player inventory + that corpse vanished
+    sendInventoryState(player);
+    if (transferred) {
+      const spec = getItemSpec(transferred.itemId);
+      sendJson(player.ws, { type: MSG.LOOT_STATE, corpseId, ok: true, looted: transferred, goldTaken, message: spec ? `Looted ${spec.name} ×${transferred.qty}` : 'Looted item', empty: true });
+    } else if (goldTaken > 0) {
+      sendJson(player.ws, { type: MSG.LOOT_STATE, corpseId, ok: true, goldTaken, message: `Looted ${goldTaken} gold`, empty: isCorpseEmpty(corpse) });
+    }
+    return;
+  }
+
+  sendInventoryState(player);
+  const lootState = serializeLootStateForPlayer(player, corpse);
+  const extra = {};
+  if (transferred) {
+    const spec = getItemSpec(transferred.itemId);
+    extra.looted = transferred;
+    extra.message = spec ? `Looted ${spec.name} ×${transferred.qty}` : 'Looted item';
+  } else if (goldTaken > 0) {
+    extra.goldTaken = goldTaken;
+    extra.message = `Looted ${goldTaken} gold`;
+  }
+  sendJson(player.ws, { type: MSG.LOOT_STATE, ok: true, ...lootState, ...extra });
+}
+
+function handleLootTakeAll(player, msg) {
+  const corpseId = typeof msg.corpseId === 'string' ? msg.corpseId : '';
+  const corpse = corpses.get(corpseId);
+  if (!corpse) {
+    sendJson(player.ws, { type: MSG.LOOT_STATE, corpseId, ok: false, message: 'That corpse has already vanished.' });
+    return;
+  }
+  const check = canPlayerLootCorpse(player, corpse);
+  if (!check.ok) {
+    sendJson(player.ws, { type: MSG.LOOT_STATE, corpseId, ok: false, message: check.error });
+    return;
+  }
+  let totalGold = 0;
+  // Take gold first
+  if (corpse.loot.gold > 0) {
+    totalGold = corpse.loot.gold;
+    player.gold = (player.gold || 0) + totalGold;
+    corpse.loot.gold = 0;
+  }
+  // Take items one by one in slot order until bag fills
+  let taken = 0;
+  let blocked = false;
+  // Iterate copy because we splice
+  const itemsCopy = [...corpse.loot.items];
+  for (const it of itemsCopy) {
+    const idx = corpse.loot.items.findIndex((s) => s.slot === it.slot);
+    if (idx < 0) continue;
+    const res = addItemToBag(player.inventory.bag, it.itemId, it.qty);
+    if (res.added <= 0) {
+      blocked = true;
+      break;
+    }
+    if (res.lost > 0) {
+      // Partial: keep remainder, stop advancing (bag clogged)
+      corpse.loot.items[idx].qty = res.lost;
+      taken += res.added;
+      blocked = true;
+      break;
+    }
+    corpse.loot.items.splice(idx, 1);
+    taken += res.added;
+  }
+
+  sendInventoryState(player);
+
+  if (isCorpseEmpty(corpse)) {
+    removeCorpseAndQueueRespawn(corpse, 'looted');
+    const parts = [];
+    if (totalGold > 0) parts.push(`${totalGold} gold`);
+    if (taken > 0) parts.push(`${taken} item${taken>1?'s':''}`);
+    const msgText = parts.length ? `Looted ${parts.join(' + ')}` : 'Corpse looted';
+    sendJson(player.ws, { type: MSG.LOOT_STATE, corpseId, ok: true, goldTaken: totalGold, takenCount: taken, message: msgText, empty: true });
+    return;
+  }
+
+  const lootState = serializeLootStateForPlayer(player, corpse);
+  const msgText = blocked ? `Inventory full — looted ${taken} item${taken!==1?'s':''}, ${corpse.loot.items.length} remain` : `Looted all (${taken} items)`;
+  sendJson(player.ws, { type: MSG.LOOT_STATE, ok: true, ...lootState, goldTaken: totalGold, takenCount: taken, message: msgText, blocked });
+}
+
+function tickCorpses(now) {
+  for (const corpse of [...corpses.values()]) {
+    if (now >= corpse.expiresAt) {
+      // Despawn empty-handed (spec: 60s tipped, then vanish)
+      removeCorpseAndQueueRespawn(corpse, 'expired');
+    }
+  }
+}
+
 // ---------- Combat Helpers & Effect Engine Context ----------
 
 function lookupEntity(id) {
@@ -484,9 +776,8 @@ function handleEntityDeath(entity, killer) {
     const killerPlayer =
       killer && killer.kind === 'player' && players.has(killer.id) ? players.get(killer.id) : null;
 
-    // Step 1: Roll monster drop table for the player who dealt the killing blow
-    // (gold range + direct-to-inventory items; assists keep flat tpl.goldReward).
-    const killerDropRes = killerPlayer ? grantMonsterDropsToPlayer(killerPlayer, entity.type) : null;
+    // Corpse loot: roll drop table into a tipped 60s corpse (coins + 1–4 slots) instead of direct bag grant
+    const corpse = createCorpseForMonster(entity, killerPlayer);
 
     // Award shared XP, assist gold, and active quest credit to every player who damaged this monster
     let killerWasCredited = false;
@@ -499,12 +790,11 @@ function handleEntityDeath(entity, killer) {
         if (events.some((ev) => ev.kind === 'level_up')) {
           sendTalentState(creditedPlayer);
         }
+        // XP/gold assists still via creditMonsterDefeat; loot is now via corpse — don't direct-grant here
         if (killerPlayer && creditedPlayer.id === killerPlayer.id) {
           killerWasCredited = true;
-          sendInventoryState(creditedPlayer, killerDropRes?.events || null);
-        } else {
-          sendInventoryState(creditedPlayer);
         }
+        sendInventoryState(creditedPlayer);
         for (const ev of events) {
           sendQuestEvent(creditedPlayer, ev);
         }
@@ -513,12 +803,18 @@ function handleEntityDeath(entity, killer) {
     );
     if (killerPlayer && !killerWasCredited) {
       sendQuestState(killerPlayer);
-      sendInventoryState(killerPlayer, killerDropRes?.events || null);
+      sendInventoryState(killerPlayer);
     }
+    // If corpse has no loot (rare: gold 0 + no rolls), ensure it still shows as empty coin-only? Keep 0 gold but visible for 60s; tickCorpses will clean it
     entity.damagedBy.clear();
 
-    const tpl = MONSTER_TYPES[entity.type];
-    entity.respawnTimer = tpl ? tpl.respawnSeconds : 12.0;
+    // respawnTimer is now driven by corpse expiry (see removeCorpseAndQueueRespawn); keep monster dead until corpse clears
+    if (!corpse) {
+      const tpl = MONSTER_TYPES[entity.type];
+      entity.respawnTimer = tpl ? tpl.respawnSeconds : 12.0;
+    } else {
+      entity.respawnTimer = 0;
+    }
     entity.targetPlayerId = null;
     entity.aiState = 'idle';
   } else if (entity.kind === 'player') {
@@ -1131,6 +1427,10 @@ function tickMonsters(dt, now, effCtx) {
     if (!tpl) continue;
 
     if (m.dead) {
+      // While a 60s corpse with loot is present, don't start respawn countdown — corpse expiry drives respawn (removeCorpseAndQueueRespawn)
+      if (m.corpseId && corpses.has(m.corpseId)) {
+        continue;
+      }
       m.respawnTimer -= dt;
       if (m.respawnTimer <= 0) {
         m.dead = false;
@@ -2104,6 +2404,22 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === MSG.LOOT_OPEN) {
+      if (!joinedPlayer) return;
+      handleLootOpen(joinedPlayer, msg);
+      return;
+    }
+    if (msg.type === MSG.LOOT_TAKE) {
+      if (!joinedPlayer) return;
+      handleLootTake(joinedPlayer, msg);
+      return;
+    }
+    if (msg.type === MSG.LOOT_TAKE_ALL) {
+      if (!joinedPlayer) return;
+      handleLootTakeAll(joinedPlayer, msg);
+      return;
+    }
+
     if (msg.type === MSG.QUEST_ACCEPT) {
       if (!joinedPlayer) return;
       const res = handleQuestAccept(joinedPlayer, msg.questId, worldData);
@@ -2380,6 +2696,9 @@ function tick() {
     snapshotPlayers.push(entry);
   }
 
+  // Advance corpse expiry (60s) — despawn triggers monster respawn queue
+  try { tickCorpses(now); } catch(e){}
+
   // Advance monsters inside the same fixed 20 Hz tick loop
   tickMonsters(TICK_DT, now, effCtx);
 
@@ -2407,6 +2726,9 @@ function tick() {
   if (serverTick % 20 === 0) {
     try { gatheringNodesSnapshot = gatheringManager.getNodesForSnapshot(); } catch(e){}
   }
+  // Include corpses in snapshot if any exist (client drives tipped mesh + sparkle)
+  let corpsesSnapshot = null;
+  try { corpsesSnapshot = serializeCorpsesSnapshot(now); } catch(e){}
   broadcastJson({
     type: MSG.SNAPSHOT,
     tick: serverTick,
@@ -2414,6 +2736,7 @@ function tick() {
     players: snapshotPlayers,
     monsters: snapshotMonsters,
     ...(gatheringNodesSnapshot ? { gatheringNodes: gatheringNodesSnapshot } : {}),
+    ...(corpsesSnapshot && corpsesSnapshot.length ? { corpses: corpsesSnapshot } : {}),
   });
 }
 

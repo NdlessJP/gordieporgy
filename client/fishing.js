@@ -676,6 +676,19 @@ export function createFishingSystem(opts) {
   function bindInput() {
     if (!input) return;
     input.onActionPress('start_fishing', () => {
+      // Corpse loot takes priority on F when within melee range of a sparkling corpse
+      try {
+        const lc = window._latestCorpses || [];
+        const localEnt = getLocalEntity();
+        if (localEnt && !localEnt.dead && Array.isArray(lc) && lc.length) {
+          const maxD = 3.8;
+          for (const c of lc) {
+            if (!c || !c.hasLoot) continue;
+            const d = Math.hypot(c.x - (localEnt.renderX ?? localEnt.x ?? 0), c.z - (localEnt.renderZ ?? localEnt.z ?? 0));
+            if (d <= maxD) { return; }
+          }
+        }
+      } catch(e){}
       const local = getLocalEntity();
       if (!local) return;
       if (local.dead) { showCombatError('You cannot fish while defeated.'); return; }

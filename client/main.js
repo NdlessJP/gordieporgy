@@ -58,6 +58,8 @@ import {
   getTeamSpec,
   isValidGenderId,
   isValidRaceId,
+  LOOT,
+  MSG,
   normalizeAppearance,
   normalizeClassId,
   normalizeClassIdForTeam,
@@ -101,6 +103,7 @@ import { createNetworkClient } from './network.js';
 import { createFishingSystem } from './fishing.js';
 import { createGatheringSystem } from './gathering.js';
 import { createCraftingSystem } from './crafting.js';
+import { createLootSystem } from './loot.js';
 
 const STORAGE_KEY = 'verdant_realms_character_v1';
 const WEAPON_LABELS = {
@@ -704,6 +707,10 @@ if (flightModeBtn) {
 input.onEscape(() => {
   if (typeof gatheringSystem !== 'undefined' && gatheringSystem && gatheringSystem.getSelectedNodeId()) {
     gatheringSystem.clearSelection();
+  }
+  if (lootSystem && lootSystem.isOpen()) {
+    lootSystem.close();
+    return;
   }
   if (craftingSystem && craftingSystem.isOpen()) {
     craftingSystem.setOpen(false);
@@ -2043,9 +2050,31 @@ function handleCanvasTargetClick(clientX, clientY) {
   }
   for (const h of gatheringPickables) pickables.push(h);
 
+  // Corpse loot hitboxes (tipped body + sparkle)
+  if (world.getCorpseHitboxes) {
+    for (const ch of world.getCorpseHitboxes()) pickables.push(ch);
+  }
+
   const hits = raycaster.intersectObjects(pickables, false);
   if (hits.length > 0) {
     const hitData = hits[0].object.userData;
+    if (hitData.entityKind === 'corpse' && hitData.corpseId) {
+      const localEnt = localId ? entities.get(localId) : null;
+      if (localEnt && !localEnt.dead) {
+        // find snapshot corpse to check distance / loot
+        const corpseSnap = latestCorpses.find(c=>c.id===hitData.corpseId);
+        if (corpseSnap && corpseSnap.hasLoot) {
+          const d = Math.hypot(corpseSnap.x - localEnt.renderX, corpseSnap.z - localEnt.renderZ);
+          if (d <= LOOT.INTERACT_RANGE + 0.6) {
+            lootSystem.openForCorpse(hitData.corpseId);
+            return;
+          }
+          showCombatError(`Too far to loot (${d.toFixed(1)}m) — move closer`);
+          return;
+        }
+      }
+      return;
+    }
     if (hitData.entityKind === 'npc') {
       // Camp leaders cannot be targeted by abilities — clicking them opens dialog
       handleNpcClick(hitData.npcId);
@@ -3348,6 +3377,10 @@ function reconcileLocalPlayer(serverPlayer) {
   }catch(e){}
 }
 
+// Pending loot corpses snapshot (available to tick & handlers)
+let latestCorpses = [];
+let lootSystem = null;
+
 // ---------- Network Client ----------
 const network = createNetworkClient({
   onWelcome(msg) {
@@ -3454,6 +3487,25 @@ const network = createNetworkClient({
 
   onSnapshot(msg) {
     if (!inWorld) return;
+    // Sync corpses (tipped bodies + sparkle)
+    if (msg && Array.isArray(msg.corpses)) {
+      latestCorpses = msg.corpses;
+      window._latestCorpses = latestCorpses;
+      try { world.syncCorpses(msg.corpses); } catch(e){}
+      try { if (lootSystem) { lootSystem.handleSnapshotCorpses(msg.corpses); updateLootCue(); } } catch(e){}
+    } else if (msg && !msg.corpses) {
+      // No corpses field in this tick — if we had corpses before and server omits when empty, clear stale
+      if (latestCorpses.length > 0) {
+        // Only clear if server actually sent zero corpses implicitly — snapshot omits empty corpses field
+        // Keep latest until next corpse appears or explicit empty array arrives; but sync empty to remove sparkle
+        try { world.syncCorpses([]); } catch(e){}
+        latestCorpses = [];
+        window._latestCorpses = latestCorpses;
+        try { if (lootSystem) lootSystem.handleSnapshotCorpses([]); } catch(e){}
+      }
+    } else {
+      window._latestCorpses = latestCorpses;
+    }
     // Sync gathering depleted visuals (sparse, every tick)
     if (msg && Array.isArray(msg.gatheringNodes) && gatheringSystem && typeof gatheringSystem.syncDepletedFromSnapshot === 'function') {
       try { gatheringSystem.syncDepletedFromSnapshot(msg.gatheringNodes); } catch(e){}
@@ -3890,6 +3942,10 @@ const network = createNetworkClient({
     if (craftingSystem) craftingSystem.handleCraftResult(msg);
   },
 
+  onLootState(msg) {
+    if (lootSystem) lootSystem.handleLootState(msg);
+  },
+
   // (second onCombatEvent removed - merged into main handler above to restore attack animations)
   _onCombatEventGatheringStub(msg) {
     if (msg && msg.kind && msg.kind.startsWith('fishing')) {
@@ -3936,6 +3992,51 @@ craftingSystem = createCraftingSystem({
     } catch (e) {}
     return window._latestBag || [];
   },
+});
+
+lootSystem = createLootSystem({
+  network,
+  onToast: showToast,
+});
+
+// Loot: F prioritizes corpse within melee range before fishing
+function findNearestLootableCorpse(maxDist = LOOT.INTERACT_RANGE + 0.6) {
+  const localEnt = localId ? entities.get(localId) : null;
+  if (!localEnt || localEnt.dead) return null;
+  let best = null;
+  let bestD = Infinity;
+  for (const c of latestCorpses) {
+    if (!c || !c.hasLoot) continue;
+    const d = Math.hypot(c.x - localEnt.renderX, c.z - localEnt.renderZ);
+    if (d <= maxDist && d < bestD) { bestD = d; best = c; }
+  }
+  return best;
+}
+function tryLootNearby() {
+  const corpse = findNearestLootableCorpse();
+  if (!corpse) return false;
+  lootSystem.openForCorpse(corpse.id);
+  return true;
+}
+function updateLootCue() {
+  try {
+    const localEnt = localId ? entities.get(localId) : null;
+    let nearest = null;
+    let bestD = Infinity;
+    for (const c of latestCorpses) {
+      if (!c || !c.hasLoot) continue;
+      if (!localEnt) continue;
+      const d = Math.hypot(c.x - localEnt.renderX, c.z - localEnt.renderZ);
+      if (d < bestD) { bestD = d; nearest = c; }
+    }
+    lootSystem.updateCue(nearest, localEnt);
+  } catch(e) {}
+}
+// Intercept F (start_fishing): if corpse nearby, loot instead
+input.onActionPress('start_fishing', () => {
+  if (!inWorld) return;
+  if (tryLootNearby()) return;
+  // otherwise let fishingSystem handle (it already listens to same action)
 });
 
 // Sync profession HUD helper
@@ -4613,6 +4714,8 @@ function animate(nowMs) {
 
   // 8. Animate ambient world & render frame + minimap (+ live 2D world map if open)
   world.updateEnvironment(timeSec, dt, focusX, focusZ);
+  // Loot cue visibility (within melee range sparkle)
+  try { updateLootCue(); } catch(e) {}
   world.renderer.render(world.scene, world.camera);
   renderMinimap(orbit.yaw);
   if (worldMap.isOpen()) {

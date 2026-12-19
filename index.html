@@ -642,6 +642,31 @@
         <div id="inventory-tooltip" class="inv-tooltip" role="tooltip" hidden></div>
       </div>
 
+      <!-- Corpse Loot — compact vertical window (coins + 1–4 slots, rarity Gray/White/Green/Blue) -->
+      <div id="loot-overlay" class="loot-backdrop" hidden>
+        <div id="loot-window" class="loot-window" role="dialog" aria-labelledby="loot-title">
+          <div class="loot-titlebar">
+            <h2 id="loot-title" class="loot-title">Loot</h2>
+            <span id="loot-timer" class="loot-timer mono">60s</span>
+            <button type="button" id="loot-close" class="loot-close" aria-label="Close loot">×</button>
+          </div>
+          <div class="loot-body">
+            <button type="button" id="loot-gold-row" class="loot-gold-row" title="Take coins">
+              <span class="loot-gold-icon" aria-hidden="true">◉</span>
+              <span id="loot-gold-amount" class="loot-gold-amount mono">0g</span>
+              <span id="loot-gold-take" class="loot-gold-take">Take</span>
+            </button>
+            <div id="loot-slots" class="loot-slots"></div>
+          </div>
+          <div class="loot-footer">
+            <button type="button" id="loot-all-btn" class="loot-all-btn">Loot All</button>
+          </div>
+        </div>
+        <div id="loot-tooltip" class="loot-tooltip inv-tooltip" role="tooltip" hidden></div>
+      </div>
+      <!-- Floating [F] Loot cue within melee range of a sparkling corpse -->
+      <div id="loot-cue" class="loot-cue" hidden>[F] Loot</div>
+
       <!-- Bottom-center: combat feedback, proc callout, player cast bar & 6 class + 1 racial ability bar -->
       <div class="ability-dock">
         <div id="proc-banner" class="proc-banner" role="status" hidden></div>

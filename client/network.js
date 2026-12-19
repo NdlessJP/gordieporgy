@@ -169,6 +169,10 @@ export function createNetworkClient(handlers) {
           handlers.onProfessionState?.(msg);
           break;
         }
+        case MSG.LOOT_STATE: {
+          handlers.onLootState?.(msg);
+          break;
+        }
         case MSG.CRAFT_RESULT: {
           handlers.onCraftResult?.(msg);
           break;

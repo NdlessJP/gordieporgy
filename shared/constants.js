@@ -3996,6 +3996,14 @@ export const QUEST_OBJECTIVE_TYPES = ['defeat_monster'];
 /**
  * WebSocket message types shared between client and server.
  */
+// Corpse loot system (60s tipped body, sparkle cue, window with coins + 1–4 slots)
+export const LOOT = {
+  CORPSE_DURATION_MS: 60_000,
+  INTERACT_RANGE: 3.2, // within melee range to press F / click
+  MAX_SLOTS: 4,
+  SPARKLE_COUNT: 8,
+};
+
 export const MSG = {
   // Client -> Server
   JOIN: 'join',
@@ -4009,6 +4017,9 @@ export const MSG = {
   INVENTORY_UNEQUIP: 'inventory_unequip',
   INVENTORY_USE: 'inventory_use',
   INVENTORY_DROP: 'inventory_drop',
+  LOOT_OPEN: 'loot_open',
+  LOOT_TAKE: 'loot_take',
+  LOOT_TAKE_ALL: 'loot_take_all',
   FISHING_START: 'fishing_start',
   FISHING_CANCEL: 'fishing_cancel',
   FISHING_RESULT: 'fishing_result',
@@ -4028,6 +4039,7 @@ export const MSG = {
   QUEST_EVENT: 'quest_event',
   TALENT_STATE: 'talent_state', // Sent ONLY to the owning player on join, level-up & apply
   INVENTORY_STATE: 'inventory_state', // Sent ONLY to the owning player on join & change
+  LOOT_STATE: 'loot_state', // corpse-window payload (coins + 1–4 slots)
   FISHING_STATE: 'fishing_state',
   FISHING_BITE: 'fishing_bite',
   GATHERING_STATE: 'gathering_state',
