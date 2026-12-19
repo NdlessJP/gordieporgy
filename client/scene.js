@@ -2383,12 +2383,13 @@ export function createGameScene(container) {
   function setTargetRing(visible, x = 0, z = 0, radius = 1.0, colorHex = '#ff5c5c', rearArc = null) {
     targetRing.visible = Boolean(visible);
     if (visible) {
-      targetRing.position.set(x, 0.052, z);
+      const gh = (() => { try { return getGroundHeight(x, z); } catch (_) { return 0; } })();
+      targetRing.position.set(x, gh + 0.06, z);
       targetRing.scale.setScalar(radius);
       targetRingMat.color.set(colorHex);
       if (rearArc && rearArc.visible) {
         rearArcPivot.visible = true;
-        rearArcPivot.position.set(x, 0.056, z);
+        rearArcPivot.position.set(x, gh + 0.065, z);
         rearArcPivot.scale.setScalar(radius);
         rearArcPivot.rotation.y = rearArc.yaw || 0;
         rearArcMat.color.set(rearArc.active ? '#5ee68a' : '#ffe066');

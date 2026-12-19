@@ -6,6 +6,14 @@
  */
 
 import * as THREE from 'three';
+import { getGroundHeight } from '../shared/world.js';
+
+function gh(x, z) {
+  try {
+    const h = getGroundHeight(x, z);
+    return Number.isFinite(h) ? h : 0;
+  } catch (_) { return 0; }
+}
 
 const RING_GEO = new THREE.RingGeometry(0.75, 1.0, 24);
 const ORB_GEO = new THREE.OctahedronGeometry(0.24, 0);
@@ -103,14 +111,17 @@ export function createVfxManager(parentGroup) {
   function spawnFloatingText(x, z, text, kind = 'damage', baseY = 2.2) {
     const jitterX = (Math.random() - 0.5) * 0.7;
     const jitterZ = (Math.random() - 0.5) * 0.7;
+    // Anchor floating text to terrain height so it doesn't hover in valleys/hover on hills.
+    const baseGh = gh(x, z);
+    const absBaseY = baseGh + baseY;
     const { sprite, texture, material } = makeFloatingTextSprite(text, kind);
-    sprite.position.set(x + jitterX, baseY, z + jitterZ);
+    sprite.position.set(x + jitterX, absBaseY, z + jitterZ);
 
     pushEffect(
       sprite,
       0.95,
       (t) => {
-        sprite.position.y = baseY + t * 1.45;
+        sprite.position.y = absBaseY + t * 1.45;
         material.opacity = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
       },
       [texture, material],
@@ -135,7 +146,7 @@ export function createVfxManager(parentGroup) {
       const arc = new THREE.Mesh(SLASH_GEO, mat);
       arc.rotation.x = -Math.PI / 2;
       const pivot = new THREE.Group();
-      pivot.position.set(evt.fromX, 1.15, evt.fromZ);
+      pivot.position.set(evt.fromX, gh(evt.fromX, evt.fromZ) + 1.15, evt.fromZ);
       pivot.rotation.y = evt.yaw || 0;
       arc.rotation.z = Math.PI / 2;
       pivot.add(arc);
@@ -168,12 +179,12 @@ export function createVfxManager(parentGroup) {
         },
         disposables,
       );
-      spawnImpactBurst(evt.toX, 1.15, evt.toZ, accentColor || color);
+      spawnImpactBurst(evt.toX, gh(evt.toX, evt.toZ) + 1.15, evt.toZ, accentColor || color);
     } else if (kind === 'melee_sweep') {
       // Full 360° dual-tone expanding cleave ring + spinning slash flash (Halo Sweep / Ashen Sweep)
       const radius = vfx.radius || 4.8;
       const group = new THREE.Group();
-      group.position.set(evt.fromX, 0, evt.fromZ);
+      group.position.set(evt.fromX, gh(evt.fromX, evt.fromZ), evt.fromZ);
 
       const outerMat = new THREE.MeshBasicMaterial({
         color,
@@ -228,10 +239,10 @@ export function createVfxManager(parentGroup) {
       );
       if (Array.isArray(evt.affected) && evt.affected.length > 0) {
         for (const a of evt.affected) {
-          spawnImpactBurst(a.x, 1.15, a.z, accentColor || color);
+          spawnImpactBurst(a.x, gh(a.x, a.z) + 1.15, a.z, accentColor || color);
         }
       } else {
-        spawnImpactBurst(evt.fromX, 1.1, evt.fromZ, accentColor || color);
+        spawnImpactBurst(evt.fromX, gh(evt.fromX, evt.fromZ) + 1.1, evt.fromZ, accentColor || color);
       }
     } else if (kind === 'projectile') {
       const group = new THREE.Group();
@@ -256,8 +267,8 @@ export function createVfxManager(parentGroup) {
         group.add(orb);
       }
 
-      const start = new THREE.Vector3(evt.fromX, 1.35, evt.fromZ);
-      const end = new THREE.Vector3(evt.toX, 1.2, evt.toZ);
+      const start = new THREE.Vector3(evt.fromX, gh(evt.fromX, evt.fromZ) + 1.35, evt.fromZ);
+      const end = new THREE.Vector3(evt.toX, gh(evt.toX, evt.toZ) + 1.2, evt.toZ);
       const dist = start.distanceTo(end);
       const speed = vfx.speed || 42;
       const dur = Math.max(0.08, Math.min(0.65, dist / speed));
@@ -286,7 +297,7 @@ export function createVfxManager(parentGroup) {
               });
               const impactRing = new THREE.Mesh(RING_GEO, rMat);
               impactRing.rotation.x = -Math.PI / 2;
-              impactRing.position.set(end.x, 0.24, end.z);
+              impactRing.position.set(end.x, gh(end.x, end.z) + 0.24, end.z);
               pushEffect(
                 impactRing,
                 0.38,
@@ -312,7 +323,7 @@ export function createVfxManager(parentGroup) {
       });
       const ring = new THREE.Mesh(RING_GEO, mat);
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(evt.fromX, 0.2, evt.fromZ);
+      ring.position.set(evt.fromX, gh(evt.fromX, evt.fromZ) + 0.2, evt.fromZ);
       pushEffect(
         ring,
         0.52,
@@ -341,9 +352,11 @@ export function createVfxManager(parentGroup) {
       });
       for (let i = 0; i < steps; i++) {
         const f = i / Math.max(1, steps - 1);
+        const ix = sx + (ex - sx) * f;
+        const iz = sz + (ez - sz) * f;
         const r = new THREE.Mesh(RING_GEO, mat);
         r.rotation.x = -Math.PI / 2;
-        r.position.set(sx + (ex - sx) * f, 0.25 + f * 0.2, sz + (ez - sz) * f);
+        r.position.set(ix, gh(ix, iz) + 0.25 + f * 0.2, iz);
         r.scale.setScalar(0.55 + f * 0.5);
         group.add(r);
       }
@@ -355,12 +368,12 @@ export function createVfxManager(parentGroup) {
         },
         [mat],
       );
-      spawnImpactBurst(evt.toX, 1.15, evt.toZ, vfx.burstColor || color);
+      spawnImpactBurst(evt.toX, gh(evt.toX, evt.toZ) + 1.15, evt.toZ, vfx.burstColor || color);
     } else if (kind === 'self_buff' || kind === 'heal_burst') {
       const tx = evt.toX ?? evt.fromX;
       const tz = evt.toZ ?? evt.fromZ;
       const group = new THREE.Group();
-      group.position.set(tx, 0.15, tz);
+      group.position.set(tx, gh(tx, tz) + 0.15, tz);
       const mat = new THREE.MeshBasicMaterial({
         color,
         transparent: true,
@@ -400,14 +413,14 @@ export function createVfxManager(parentGroup) {
         mat2 !== mat ? [mat, mat2] : [mat],
       );
       if (kind === 'heal_burst' || accentColor) {
-        spawnImpactBurst(tx, 1.35, tz, accentColor || color);
+        spawnImpactBurst(tx, gh(tx, tz) + 1.35, tz, accentColor || color);
       }
     } else if (kind === 'arrow_rain') {
       const radius = vfx.radius || 6.0;
       const cx = evt.toX;
       const cz = evt.toZ;
       const group = new THREE.Group();
-      group.position.set(cx, 0, cz);
+      group.position.set(cx, gh(cx, cz), cz);
 
       const ringMat = new THREE.MeshBasicMaterial({
         color,
@@ -450,8 +463,8 @@ export function createVfxManager(parentGroup) {
     } else if (kind === 'spell_burst') {
       // Fast arcane/void orb flying to target, then detonating into an AoE shockwave ring + pillar
       const radius = vfx.radius || 5.5;
-      const start = new THREE.Vector3(evt.fromX, 1.4, evt.fromZ);
-      const end = new THREE.Vector3(evt.toX, 1.1, evt.toZ);
+      const start = new THREE.Vector3(evt.fromX, gh(evt.fromX, evt.fromZ) + 1.4, evt.fromZ);
+      const end = new THREE.Vector3(evt.toX, gh(evt.toX, evt.toZ) + 1.1, evt.toZ);
       const dist = start.distanceTo(end);
       const travelDur = Math.max(0.08, Math.min(0.42, dist / 52));
       const boltMat = new THREE.MeshBasicMaterial({ color });
@@ -470,7 +483,7 @@ export function createVfxManager(parentGroup) {
           if (t >= 0.95 && !detonated) {
             detonated = true;
             const burst = new THREE.Group();
-            burst.position.set(end.x, 0, end.z);
+            burst.position.set(end.x, gh(end.x, end.z), end.z);
 
             const ringMat = new THREE.MeshBasicMaterial({
               color,
@@ -507,7 +520,7 @@ export function createVfxManager(parentGroup) {
               },
               [ringMat, innerMat],
             );
-            spawnImpactBurst(end.x, 1.15, end.z, accentColor || color);
+            spawnImpactBurst(end.x, gh(end.x, end.z) + 1.15, end.z, accentColor || color);
           }
         },
         [boltMat],
