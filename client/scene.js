@@ -13,8 +13,9 @@
  */
 
 import * as THREE from 'three';
-import { TEAMS, WORLD } from '../shared/constants.js';
+import { createRandomAppearance, getRacesForTeam, TEAMS, WORLD } from '../shared/constants.js';
 import { createRng, getGroundHeight, getGroundNormal, getWorldData, hashString } from '../shared/world.js';
+import { animateCharacterMesh, createCharacterMesh } from './character.js';
 
 function flatMat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
@@ -1775,29 +1776,55 @@ export function createGameScene(container) {
     return { sprite: spr, mat, tex, canvas, shownAt: 0 };
   }
 
-  function createGuardMesh(team) {
-    const g = new THREE.Group();
-    const tabardMat = team === 'duskborn' ? MAT.guardTabardRough : MAT.guardTabard;
-    const body = new THREE.Mesh(GEO.guardBody, tabardMat);
-    body.position.y = 0.62;
-    body.castShadow = true;
-    g.add(body);
-    const head = new THREE.Mesh(GEO.guardHead, flatMat('#e8c9a0'));
-    head.position.y = 1.08;
-    head.castShadow = true;
-    g.add(head);
-    const helm = new THREE.Mesh(GEO.guardHelm, MAT.iron);
-    helm.position.y = 1.32;
-    g.add(helm);
-    const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.06, 6), MAT.iron);
-    shield.position.set(-0.28, 0.62, 0.08);
-    shield.rotation.z = Math.PI / 2;
-    shield.rotation.x = 0.2;
-    g.add(shield);
-    const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.9, 5), MAT.barkDark);
-    spear.position.set(0.28, 0.85, -0.08);
-    g.add(spear);
-    return g;
+  function createGuardMesh(team, seed = 0) {
+    // Use one of the team's actual races so guards look like their faction.
+    try {
+      const teamRaces = getRacesForTeam(team);
+      const raceIds = teamRaces.map((r) => r.id);
+      // Deterministic pick so the two guards per camp are distinct but stable per reload: offset by camp hash.
+      const pickIdx = ((seed % raceIds.length) + raceIds.length) % raceIds.length;
+      const raceId = raceIds[pickIdx] || raceIds[0];
+      const app = createRandomAppearance(team);
+      app.race = raceId;
+      // Alternate gender for visual variety.
+      app.gender = seed % 2 === 0 ? 'male' : 'female';
+      // Keep guard in faction-appropriate palette but vary skin/build slightly.
+      const inner = createCharacterMesh(app, 'warrior', { showArmor: false });
+      // Track materials for disposal.
+      const owned = inner.userData?.rig?.ownedMaterials;
+      if (owned) for (const m of owned) buildCtx.ownedMaterials.push(m);
+      // Inner character faces -Z by convention; outer group handles world yaw/position.
+      const outer = new THREE.Group();
+      outer.add(inner);
+      outer.userData.inner = inner;
+      outer.userData.team = team;
+      outer.userData.raceId = raceId;
+      return outer;
+    } catch (e) {
+      console.warn('[campLife] guard mesh fallback', e);
+      const g = new THREE.Group();
+      const tabardMat = team === 'duskborn' ? MAT.guardTabardRough : MAT.guardTabard;
+      const body = new THREE.Mesh(GEO.guardBody, tabardMat);
+      body.position.y = 0.62;
+      body.castShadow = true;
+      g.add(body);
+      const head = new THREE.Mesh(GEO.guardHead, flatMat('#e8c9a0'));
+      head.position.y = 1.08;
+      head.castShadow = true;
+      g.add(head);
+      const helm = new THREE.Mesh(GEO.guardHelm, MAT.iron);
+      helm.position.y = 1.32;
+      g.add(helm);
+      const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.06, 6), MAT.iron);
+      shield.position.set(-0.28, 0.62, 0.08);
+      shield.rotation.z = Math.PI / 2;
+      shield.rotation.x = 0.2;
+      g.add(shield);
+      const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.9, 5), MAT.barkDark);
+      spear.position.set(0.28, 0.85, -0.08);
+      g.add(spear);
+      return g;
+    }
   }
 
   function createWorkerRig(kind, team) {
@@ -1865,7 +1892,8 @@ export function createGameScene(container) {
       { x: camp.centerX - r, z: camp.centerZ + r, yawOut: -Math.PI * 0.25 },
     ];
     for (let gi = 0; gi < 2; gi++) {
-      const guardMesh = createGuardMesh(camp.team);
+      const seed = hashString(camp.id + ':guard:' + gi) % 1000;
+      const guardMesh = createGuardMesh(camp.team, seed);
       const startIdx = gi === 0 ? 0 : 2;
       const wp = waypoints[startIdx];
       guardMesh.position.set(wp.x, getGroundHeight(wp.x, wp.z) + 0.02, wp.z);
@@ -2157,6 +2185,14 @@ export function createGameScene(container) {
         const nx = g.mesh.position.x + (dx / dist) * step;
         const nz = g.mesh.position.z + (dz / dist) * step;
         g.mesh.position.set(nx, getGroundHeight(nx, nz) + 0.02, nz);
+        // Animate race-faithful character stride.
+        if (g.mesh.userData?.inner) {
+          try { animateCharacterMesh(g.mesh.userData.inner, dt, g.speed, 0, timeSec, false); } catch (_) {}
+        }
+      }
+      // Idle breathing when paused.
+      if (g.pause > 0 && g.mesh.userData?.inner) {
+        try { animateCharacterMesh(g.mesh.userData.inner, dt, 0, 0, timeSec, false); } catch (_) {}
       }
     }
     // Workers: hammer/stir/wave idle loops + occasional speech
