@@ -876,12 +876,16 @@ export function createInputController(targetElement, callbacks = {}) {
     /**
      * Keep camera aligned during keyboard turns (A/D) and gently drift back behind the
      * character when running without holding Left-Click Free Look.
+     * Uses frame-rate-independent exponential smoothing: 1 - Math.exp(-speed * dt)
      */
     syncCameraFollow(charYaw, isMoving, keyTurnDelta, dt) {
       if (leftMouseDown || rightMouseDown || touchPointerId !== null) return;
       if (Math.abs(keyTurnDelta) > 1e-6) {
-        cameraYaw = wrapAngle(cameraYaw + keyTurnDelta);
+        // Smooth character turning with exponential smoothing instead of instant snap
+        const turnSmooth = 1 - Math.exp(-10 * dt);
+        cameraYaw = wrapAngle(lerpAngle(cameraYaw, wrapAngle(cameraYaw + keyTurnDelta), turnSmooth));
       } else if (isMoving && Number.isFinite(charYaw)) {
+        // Smooth camera follow with exponential smoothing (1 - Math.exp(-speed * dt))
         cameraYaw = wrapAngle(lerpAngle(cameraYaw, charYaw, 1 - Math.exp(-3.8 * dt)));
       }
     },

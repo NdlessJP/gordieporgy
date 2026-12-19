@@ -12,7 +12,8 @@ export const TICK_DT = 1 / TICK_RATE; // 0.05 seconds per server tick
 export const TICK_MS = 1000 / TICK_RATE; // 50 ms per server tick
 
 // Remote entities are rendered slightly in the past so snapshots interpolate smoothly.
-export const INTERP_DELAY_MS = 110;
+// Entity interpolation: render ~100ms behind real-time for smooth buffering (lerp position, slerp facing)
+export const INTERP_DELAY_MS = 100;
 export const MAX_SNAPSHOT_BUFFER = 30;
 export const MAX_PENDING_INPUTS = 60;
 

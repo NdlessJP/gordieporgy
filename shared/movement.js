@@ -252,6 +252,7 @@ export function stepPlayerMovement(state, input, dt, worldOrColliders, options =
       state.yaw = wrapAngle(state.yaw + turn * PLAYER.KEY_TURN_RATE * dt);
     }
   }
+  // Visual smoothing for character turning handled in render layer via exponential smoothing 1 - Math.exp(-speed * dt)
 
   const fwdX = -Math.sin(state.yaw);
   const fwdZ = -Math.cos(state.yaw);

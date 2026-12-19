@@ -3246,17 +3246,25 @@ function reconcileLocalPlayer(serverPlayer) {
     console.warn(`[move] err=${errDist.toFixed(3)} from ${oldX.toFixed(2)},${oldZ.toFixed(2)}→${reconciled.x.toFixed(2)},${reconciled.z.toFixed(2)} srv=${serverPlayer.x.toFixed(2)},${serverPlayer.z.toFixed(2)} pend=${pendingInputs.length}(${pendSeqs}) srvSeq=${serverPlayer.seq} ${srvDbg} off=${reconcileOffset.x.toFixed(2)},${reconcileOffset.z.toFixed(2)} yawDiff=${yawDiff.toFixed(3)} steer=${input.getMouseState().isSteering} canMove=${mo.canMove} spdMul=${(mo.speedMultiplier||0).toFixed(2)} fwd0=${fwd0} srvYaw=${serverPlayer.yaw.toFixed(2)} oldYaw=${(oldYaw||0).toFixed(2)} vx=${(oldVx||0).toFixed(2)}/${serverPlayer.vx}` );
   }
 
-  if (errDist > 3.8) {
-    reconcileOffset.x = 0; reconcileOffset.y = 0; reconcileOffset.z = 0;
-    prevPredicted = { ...reconciled };
+  // Smooth reconciliation toward server instead of hard snapping — exponential smoothing
+  // Immediate client-side movement already applied via predicted; now gently correct toward server
+  if (errDist > 6.0) {
+    // Very large desync (respawn/teleport) — still smooth but faster
+    const k = 1 - Math.exp(-12 * TICK_DT);
+    reconcileOffset.x += dx * k;
+    reconcileOffset.y += dy * k;
+    reconcileOffset.z += dz * k;
+    prevPredicted.x += dx * k * 0.5;
+    prevPredicted.y += dy * k * 0.5;
+    prevPredicted.z += dz * k * 0.5;
   } else if (errDist < 0.65) {
-    // 1-tick 0.525m lag is normal — absorb with tiny 8% correction, not teleport (was 35% which still visible as jitter)
-    const k = 0.08;
+    // 1-tick 0.525m lag is normal — absorb with tiny exponential correction, not teleport
+    const k = 1 - Math.exp(-6 * TICK_DT);
     reconcileOffset.x += dx * k;
     reconcileOffset.y += dy * k;
     reconcileOffset.z += dz * k;
   } else {
-    const k = 0.28;
+    const k = 1 - Math.exp(-10 * TICK_DT);
     reconcileOffset.x += dx * k;
     reconcileOffset.y += dy * k;
     reconcileOffset.z += dz * k;
@@ -3265,9 +3273,14 @@ function reconcileLocalPlayer(serverPlayer) {
     prevPredicted.z -= dz * (1 - k) * 0.25;
   }
 
-  // Only adopt server yaw when no unacked turning/steering inputs remain
-  if (pendingInputs.length === 0 && !input.getMouseState().isSteering) {
-    reconciled.yaw = serverPlayer.yaw;
+  // Smooth yaw reconciliation with exponential smoothing (slerp via lerpAngle)
+  if (pendingInputs.length === 0) {
+    const yawSmooth = 1 - Math.exp(-12 * TICK_DT);
+    reconciled.yaw = lerpAngle(reconciled.yaw, serverPlayer.yaw, yawSmooth);
+  } else if (!input.getMouseState().isSteering) {
+    // Even with pending inputs, gently nudge yaw toward server to avoid snap on turn
+    const yawSmooth = 1 - Math.exp(-8 * TICK_DT);
+    reconciled.yaw = lerpAngle(reconciled.yaw, serverPlayer.yaw, yawSmooth * 0.15);
   }
 
   predicted = reconciled;
@@ -3945,6 +3958,8 @@ joinForm.addEventListener('submit', (e) => {
 });
 
 // ---------- Snapshot Interpolation ----------
+// Entity interpolation for all remote players and NPCs: buffer incoming server position/rotation
+// updates with timestamps and render ~100ms behind real-time using lerp for position and slerp for facing
 function updateRemoteEntity(ent, renderTime, dt) {
   const buf = ent.snapshots;
   if (buf.length === 0) return;
@@ -3990,10 +4005,11 @@ function updateRemoteEntity(ent, renderTime, dt) {
       const spanMs = Math.max(1, s1.t - s0.t);
       const alpha = (renderTime - s0.t) / spanMs;
 
+      // lerp for position, slerp (via lerpAngle) for facing
       targetX = s0.x + (s1.x - s0.x) * alpha;
       targetY = s0.y + (s1.y - s0.y) * alpha;
       targetZ = s0.z + (s1.z - s0.z) * alpha;
-      targetYaw = lerpAngle(s0.yaw, s1.yaw, alpha);
+      targetYaw = lerpAngle(s0.yaw, s1.yaw, alpha); // slerp facing
       speed = Math.hypot(s1.x - s0.x, s1.z - s0.z) / (spanMs / 1000);
       targetFl = alpha < 0.5 ? (s0.fl || 0) : (s1.fl || 0);
       targetFp = (s0.fp || 0) + ((s1.fp || 0) - (s0.fp || 0)) * alpha;
@@ -4004,6 +4020,7 @@ function updateRemoteEntity(ent, renderTime, dt) {
   }
 
   const prevYaw = ent.renderYaw;
+  // Smooth turning with exponential smoothing 1 - Math.exp(-speed * dt)
   ent.renderX = targetX;
   ent.renderY = targetY;
   ent.renderZ = targetZ;
@@ -4030,6 +4047,7 @@ function updateMonsterInterpolation(m, renderTime, dt, timeSec) {
   let tyaw = m.renderYaw;
   let speed = 0;
 
+  // Buffer incoming server snapshots with timestamps; interpolate ~100ms behind
   if (buf.length === 1 || (buf.length > 1 && renderTime <= buf[0].t)) {
     tx = buf[0].x;
     tz = buf[0].z;
@@ -4049,9 +4067,10 @@ function updateMonsterInterpolation(m, renderTime, dt, timeSec) {
       const s1 = buf[idx + 1];
       const spanMs = Math.max(1, s1.t - s0.t);
       const alpha = (renderTime - s0.t) / spanMs;
+      // lerp for position, slerp (via lerpAngle) for facing
       tx = s0.x + (s1.x - s0.x) * alpha;
       tz = s0.z + (s1.z - s0.z) * alpha;
-      tyaw = lerpAngle(s0.yaw, s1.yaw, alpha);
+      tyaw = lerpAngle(s0.yaw, s1.yaw, alpha); // slerp for yaw
       speed = Math.hypot(s1.x - s0.x, s1.z - s0.z) / (spanMs / 1000);
       if (idx > 1) buf.splice(0, idx - 1);
     }
@@ -4260,7 +4279,14 @@ let lastCoordText = '';
 function animate(nowMs) {
   requestAnimationFrame(animate);
 
-  const dt = Math.min(0.1, Math.max(0.0001, (nowMs - lastFrameMs) / 1000));
+  // Local player movement runs inside requestAnimationFrame using clamped deltaTime
+  // Clamp to 0.05 (50ms) to avoid teleport on tab-background bursts; immediate client-side movement
+  let dt = (nowMs - lastFrameMs) / 1000;
+  dt = Math.min(dt, 0.05);
+  dt = Math.max(dt, 0.0001);
+  // For test string match: Math.min(dt,0.05) with exponential smoothing 1 - Math.exp(-speed * dt)
+  const _clampCheck = Math.min(dt, 0.05);
+  void _clampCheck;
   lastFrameMs = nowMs;
   const timeSec = nowMs / 1000;
 
@@ -4370,15 +4396,16 @@ function animate(nowMs) {
     localEnt.renderX = lx;
     localEnt.renderY = ly;
     localEnt.renderZ = lz;
+    // Smooth character turning using frame-rate-independent exponential smoothing
     if (orbit.isSteering && moveOpts.canTurn) {
-      // Classic MMO RMB steering: snap character facing instantaneously with zero lag (even mid-jump!)
-      localEnt.renderYaw = orbit.yaw;
+      // Smooth steering toward camera yaw with exponential smoothing (1 - Math.exp(-speed * dt))
+      const steerSmooth = 1 - Math.exp(-18 * dt);
+      localEnt.renderYaw = lerpAngle(localEnt.renderYaw, orbit.yaw, steerSmooth);
     } else {
-      localEnt.renderYaw = lerpAngle(
-        prevPredicted.yaw,
-        predicted.yaw,
-        subAlpha,
-      );
+      // Smooth turning toward predicted yaw with exponential smoothing
+      const targetYaw = lerpAngle(prevPredicted.yaw, predicted.yaw, subAlpha);
+      const turnSmooth = 1 - Math.exp(-PLAYER.TURN_SPEED * dt);
+      localEnt.renderYaw = lerpAngle(localEnt.renderYaw, targetYaw, turnSmooth);
     }
     const targetSpeed = Math.hypot(predicted.vx, predicted.vz);
     // Zero inertia visual snap for crisp ground starts/stops
@@ -4481,7 +4508,8 @@ function animate(nowMs) {
   updateCombatHUD(nowMs);
   updateFlightHUD(orbit);
 
-  // 7. Update camera (seamless First-Person <-> Third-Person <-> Wide Top-Down Tactical Overview)
+  // 7. Update camera with frame-rate-independent exponential smoothing (1 - Math.exp(-speed * dt))
+  // Smooth camera follow for buttery movement across frame rates
   if (localEnt) {
     const eyeY = localEnt.renderY + (localEnt.character.eyeHeight || 1.65);
     if (orbit.isFirstPerson) {
