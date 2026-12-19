@@ -70,6 +70,7 @@ import {
 } from '../shared/constants.js';
 import { isBehindTarget, lerpAngle, stepPlayerMovement, wrapAngle } from '../shared/movement.js';
 import { getGroundHeight, getSafeZoneAt, getSquareAt } from '../shared/world.js';
+import { getWaterLevel, isInLake } from '../shared/terrain.js';
 import {
   getQuestById,
   getTurnInNpcId,
@@ -2870,15 +2871,35 @@ function updateCombatHUD(nowMs) {
     }
   }
 
-  // Safe-zone indicator pill inside player frame
-  const activeSafe = getSafeZoneAt(localEnt.renderX, localEnt.renderZ, world.worldData);
-  if (activeSafe) {
+  // Safe-zone / Swimming indicator pill inside player frame (swimming takes priority over safe zone)
+  let _isSwimPill = false;
+  try {
+    const wl = getWaterLevel(localEnt.renderX, localEnt.renderZ);
+    if (wl !== null && (predicted ? (predicted.y < wl - 0.18) : false)) _isSwimPill = true;
+  } catch(e){}
+  if (_isSwimPill) {
     hudSafePill.hidden = false;
-    const isOwn = activeSafe.team === localEnt.team;
-    hudSafePill.textContent = isOwn ? 'Safe Zone' : 'Enemy Camp';
-    hudSafePill.classList.toggle('enemy', !isOwn);
+    hudSafePill.textContent = '〰 Swimming';
+    hudSafePill.classList.remove('enemy');
+    hudSafePill.style.background = 'rgba(56,189,248,0.22)';
+    hudSafePill.style.borderColor = 'rgba(56,189,248,0.55)';
+    hudSafePill.style.color = '#bae6fd';
+    hudSafePill.style.display = '';
   } else {
-    hudSafePill.hidden = true;
+    // reset inline styles that swimming may have set
+    hudSafePill.style.background = '';
+    hudSafePill.style.borderColor = '';
+    hudSafePill.style.color = '';
+    hudSafePill.style.display = '';
+    const activeSafe = getSafeZoneAt(localEnt.renderX, localEnt.renderZ, world.worldData);
+    if (activeSafe) {
+      hudSafePill.hidden = false;
+      const isOwn = activeSafe.team === localEnt.team;
+      hudSafePill.textContent = isOwn ? 'Safe Zone' : 'Enemy Camp';
+      hudSafePill.classList.toggle('enemy', !isOwn);
+    } else {
+      hudSafePill.hidden = true;
+    }
   }
 
   // Show square's name banner briefly whenever walking into a new map square
@@ -4434,12 +4455,34 @@ function animate(nowMs) {
       timeSec,
     );
     localEnt.character.updateAnimation(dt, localEnt.speed, ly, timeSec, localEnt.dead);
+    // ── Swimming indicator (terrain lake basins) ──
+    let _swim = false;
+    try { _swim = predicted._inWater || isInLake(lx, lz); } catch(_){}
+    if (_swim) {
+      const wl = (()=>{ try{ return getWaterLevel(lx,lz); }catch(_){return null;}})();
+      if (wl !== null) {
+        const feetY = predicted.y || 0;
+        // show swimming when feet below surface
+        if (feetY < wl - 0.18) {
+          hudSafePill.textContent = '〰 Swimming';
+          hudSafePill.style.display = 'inline-block';
+          hudSafePill.classList.remove('enemy');
+          hudSafePill.style.background = 'rgba(56,189,248,0.22)';
+          hudSafePill.style.borderColor = 'rgba(56,189,248,0.55)';
+          hudSafePill.style.color = '#bae6fd';
+          // splash ripples while moving in water
+          if (localEnt.speed > 0.6 && world.spawnRipple && (timeSec*2)%1 < dt*1.2) {
+            world.spawnRipple(lx + (Math.random()-0.5)*0.6, lz + (Math.random()-0.5)*0.6);
+          }
+        }
+      }
+    }
     // Footstep dust & water ripples (cheap, triggered by speed)
     if (!localEnt.dead && localEnt.speed > 2.2 && predicted.flightMode === 0 && ly < 0.5) {
       footstepAccum += dt * localEnt.speed * 0.55;
       if (footstepAccum > 0.32) {
         footstepAccum = 0;
-        const isWater = (()=>{ try{ const sq=getSquareAt(lx,lz,world.worldData); if(!sq) return false; for(const wp of sq.waterPools||[]) if(Math.hypot(wp.x-(lx-sq.centerX), wp.z-(lz-sq.centerZ)) < wp.r+1.5) return true; }catch(_){} return false; })();
+        const isWater = (()=>{ try{ if(isInLake(lx,lz)) return true; const sq=getSquareAt(lx,lz,world.worldData); if(!sq) return false; for(const wp of sq.waterPools||[]) if(Math.hypot(wp.x-(lx-sq.centerX), wp.z-(lz-sq.centerZ)) < wp.r+1.5) return true; }catch(_){} return false; })();
         if (isWater && world.spawnRipple) world.spawnRipple(lx, lz);
         else if (world.spawnFootstepDust) world.spawnFootstepDust(lx, lz, 'dust');
         else if (vfx && vfx.spawnDustPuff) vfx.spawnDustPuff(lx, lz, 'dust');

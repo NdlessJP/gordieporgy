@@ -54,6 +54,9 @@ let meadowHills = []; // [{ worldX, worldZ, height, radius, feather }]
 let meadowBasins = []; // [{ worldX, worldZ, depth, radius, feather }]
 let meadowPerimeterHills = []; // [{ worldX, worldZ, height, radius, feather }]
 let meadowCampFlattens = []; // [{ worldX, worldZ, radius, feather, centerH }] — level camp pad
+// Generic lake basins — every pond/murky_pool gets a bowl carve (replaces meadowBasins-only)
+let lakeBasins = []; // [{ worldX, worldZ, depth, radius, feather, kind, waterRadius }]
+export function getLakeBasins(){ return lakeBasins; }
 
 function smoothHillFactor(dist, radius, feather) {
   const total = radius + feather;
@@ -103,6 +106,44 @@ function applyCampFlatten(wx, wz, h) {
     h = lerp(h, fl.centerH, smooth);
   }
   return h;
+}
+
+function applyLakeBasins(wx, wz, h) {
+  // Bowl basin for every pond/murky_pool — parabolic depression with smooth feather
+  for (const lb of lakeBasins) {
+    const d = Math.hypot(wx - lb.worldX, wz - lb.worldZ);
+    const total = lb.radius + lb.feather;
+    if (d >= total) continue;
+    // smoothstep blend: full depth inside radius, feather outside
+    let t;
+    if (d <= lb.radius) t = 1;
+    else t = 1 - (d - lb.radius) / lb.feather;
+    const smooth = t * t * (3 - 2 * t);
+    // Slight parabolic shaping inside bowl (deeper at center)
+    const bowl = d <= lb.radius ? (1 - Math.pow(d / lb.radius, 2) * 0.18) : 1;
+    h -= lb.depth * smooth * bowl;
+  }
+  return h;
+}
+
+export function isInLake(wx, wz) {
+  for (const lb of lakeBasins) {
+    if (Math.hypot(wx - lb.worldX, wz - lb.worldZ) < lb.waterRadius + 0.6) return true;
+  }
+  return false;
+}
+export function getLakeAt(wx, wz) {
+  for (const lb of lakeBasins) {
+    if (Math.hypot(wx - lb.worldX, wz - lb.worldZ) < lb.waterRadius + 0.6) return lb;
+  }
+  return null;
+}
+export function getWaterLevel(wx, wz) {
+  const lb = getLakeAt(wx, wz);
+  if (!lb) return null;
+  // Water surface sits slightly above basin bottom so feet dip below surface at shore
+  const baseH = getTerrainHeight(lb.worldX, lb.worldZ);
+  return baseH + lb.depth * 0.62 + 0.45;
 }
 
 function computePOICenterHeight(worldX, worldZ) {
@@ -160,6 +201,8 @@ class TerrainChunk {
           }
           // Meadow Camp custom sculpt: ruins hill, pond basin, perimeter rolling hills (override flatten where needed)
           h = applyMeadowSculpt(wx, wz, h);
+          // Generic lake bowl carve for every pond/murky_pool
+          h = applyLakeBasins(wx, wz, h);
           // Smoothly flatten terrain heightmap inside Meadow Camp radius so camp ground and tents sit on level terrain
           h = applyCampFlatten(wx, wz, h);
           if(worldBounds){
@@ -320,6 +363,22 @@ function buildChunks(squares){
         }
       }
     }
+    // Generic lake basins — every pond/murky_pool gets a bowl basin (so lakes sit recessed regardless of square)
+    const exactList = (sq.scenery && sq.scenery.exact) || [];
+    for (const it of exactList) {
+      if ((it.kind === 'pond' || it.kind === 'murky_pool') && Number.isFinite(it.x) && Number.isFinite(it.z)) {
+        const wx = centerX + it.x;
+        const wz = centerZ + it.z;
+        const waterR = it.radius || (it.kind === 'pond' ? 12 : 10);
+        // Avoid duplicating the Meadow Camp explicit pondBasin (handled via meadowBasins + this will double-carve if we add again)
+        const isMeadowBasinDup = sq.id === 'meadow_camp' && Math.abs(it.x - (-62)) < 1 && Math.abs(it.z - (-62)) < 1;
+        if (isMeadowBasinDup) continue;
+        const depth = it.kind === 'pond' ? 4.6 : 3.4;
+        const rimR = waterR * 0.92;
+        const feather = waterR * 0.65 + 6;
+        lakeBasins.push({ worldX: wx, worldZ: wz, depth, radius: rimR, feather, kind: it.kind, waterRadius: waterR, squareId: sq.id });
+      }
+    }
     // Smoothly flatten the terrain heightmap inside the Meadow Camp radius so the camp ground and tents sit on level terrain
     if (sq.id === 'meadow_camp') {
       const campWorldX = centerX + (sq.spawnPoint?.x ?? sq.groundTexture?.center?.x ?? 0);
@@ -396,6 +455,7 @@ export function getTerrainHeight(wx,wz){
   }
   // Meadow custom sculpt fallback (when not baked)
   h = applyMeadowSculpt(wx, wz, h);
+  h = applyLakeBasins(wx, wz, h);
   h = applyCampFlatten(wx, wz, h);
   if(bakedBounds){
     const eastInner = bakedBounds.maxX - E.borderWidth;

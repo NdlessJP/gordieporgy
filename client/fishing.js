@@ -155,6 +155,27 @@ export function createFishingSystem(opts) {
     }
     return best;
   }
+  function isSpotHotspot(spot) {
+    if (!spot) return false;
+    const hotspots = (sceneCtx && (sceneCtx.bubbleHotspots || sceneCtx.buildCtx?.bubbleHotspots)) || (world && world.bubbleHotspots) || [];
+    if (!hotspots.length) return false;
+    for (const hs of hotspots) {
+      const hx = hs.worldX ?? hs.group?.position.x;
+      const hz = hs.worldZ ?? hs.group?.position.z;
+      if (hs.worldX !== undefined && Math.hypot(spot.worldX - hs.worldX, spot.worldZ - hs.worldZ) < 7.5) return true;
+      // fallback: check lake proximity — if spot within 8 of any lake that has hotspot, treat as hotspot if hotspot is near spot's lake
+      if (hs.lakeWorldX !== undefined && Math.hypot(spot.worldX - hs.lakeWorldX, spot.worldZ - hs.lakeWorldZ) < (hs.radius||10)+6) return false;
+    }
+    return false;
+  }
+  // also check player is physically near bubbling water (more generous)
+  function isNearBubbleWater(x,z){
+    const hotspots = (sceneCtx && (sceneCtx.bubbleHotspots || sceneCtx.buildCtx?.bubbleHotspots)) || (world && world.bubbleHotspots) || [];
+    for(const hs of hotspots){
+      if(hs.worldX!==undefined && Math.hypot(x - hs.worldX, z - hs.worldZ) < 3.2) return true;
+    }
+    return false;
+  }
 
   function isFishingActive() {
     return Boolean(localFishing && (localFishing.state === 'waiting' || localFishing.state === 'bite' || localFishing.state === 'minigame'));
@@ -171,9 +192,17 @@ export function createFishingSystem(opts) {
   function hideWaiting() {
     waitingEl.style.display = 'none';
   }
-  function showPrompt(keyLabel) {
+  function showPrompt(keyLabel, isHotspot=false) {
     const label = keyLabel || 'F';
-    promptEl.innerHTML = `Press [<span style="color:#fde68a">${label}</span>] to Start Fishing`;
+    if(isHotspot){
+      promptEl.innerHTML = `Press [<span style="color:#fde68a">${label}</span>] to Fish <span style="color:#7dd3fc">〰 Bubbling Hotspot!</span>`;
+      promptEl.style.borderColor = 'rgba(125,211,252,0.85)';
+      promptEl.style.boxShadow = '0 0 10px rgba(56,189,248,0.35)';
+    } else {
+      promptEl.innerHTML = `Press [<span style="color:#fde68a">${label}</span>] to Start Fishing`;
+      promptEl.style.borderColor = 'rgba(96,165,250,0.5)';
+      promptEl.style.boxShadow = 'none';
+    }
     promptEl.style.display = 'block';
     promptVisible = true;
   }
@@ -312,16 +341,34 @@ export function createFishingSystem(opts) {
     const spec = getItemSpec(fishId);
     if (!spec) return;
     const qualitySpec = getItemQualitySpec(spec.quality);
-    const lureSize = msg.lureSize || getLureSizeForDifficulty(difficulty);
+    // Bubbling hotspot bonus: easier minigame (larger lure, -1 difficulty) if fishing at hotspot
+    let effDifficulty = difficulty;
+    let effLure = msg.lureSize || getLureSizeForDifficulty(difficulty);
+    try {
+      const local = getLocalEntity(); const pos = local ? getEntityPos(local) : null;
+      let hotspot = false;
+      if (pos) hotspot = isNearBubbleWater(pos.x, pos.z);
+      if (!hotspot && spotId) {
+        const sp = fishingSpots.find(s=>s.id===spotId);
+        if (sp) hotspot = isSpotHotspot(sp);
+      }
+      if (hotspot) {
+        effDifficulty = Math.max(1, difficulty - 1);
+        effLure = Math.round(effLure * 1.22);
+        showToast('Bubbling Hotspot — easier catch!', '#7dd3fc');
+      }
+    } catch(e){}
+    const lureSize = effLure;
+    const difficultyAdj = effDifficulty;
     // Update local fishing to minigame
     if (!localFishing) {
-      localFishing = { state:'minigame', spotId, startAt: Date.now(), fishId, fishName: spec.name, quality: spec.quality, difficulty, weight, value, lureSize };
+      localFishing = { state:'minigame', spotId, startAt: Date.now(), fishId, fishName: spec.name, quality: spec.quality, difficulty: difficultyAdj, weight, value, lureSize };
     } else {
       localFishing.state = 'minigame';
       localFishing.fishId = fishId;
       localFishing.fishName = spec.name;
       localFishing.quality = spec.quality;
-      localFishing.difficulty = difficulty;
+      localFishing.difficulty = difficultyAdj;
       localFishing.weight = weight;
       localFishing.value = value;
       localFishing.lureSize = lureSize;
@@ -334,8 +381,8 @@ export function createFishingSystem(opts) {
       ensureFishingVisual(pid, spotId);
       triggerBiteVisual(pid);
     }
-    // Start minigame overlay
-    startMinigame(spec, qualitySpec, difficulty, lureSize, weight, value);
+    // Start minigame overlay (use hotspot-adjusted difficulty/lure)
+    startMinigame(spec, qualitySpec, difficultyAdj ?? difficulty, lureSize, weight, value);
   }
 
   function handleCombatFishing(evt) {
@@ -618,7 +665,8 @@ export function createFishingSystem(opts) {
     const nearest = getNearestSpot(pos.x, pos.z);
     if (nearest) {
       const keyLabel = (input && input.getKeyLabel) ? input.getKeyLabel('start_fishing') : 'F';
-      showPrompt(keyLabel);
+      const hotspot = isSpotHotspot(nearest) || isNearBubbleWater(pos.x, pos.z);
+      showPrompt(keyLabel, hotspot);
     } else {
       hidePrompt();
     }

@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { createRandomAppearance, getRacesForTeam, OUTFIT_COLORS, TEAMS, WORLD } from '../shared/constants.js';
 import { createRng, getGroundHeight, getGroundNormal, getWorldData, hashString } from '../shared/world.js';
 import { animateCharacterMesh, createCharacterMesh } from './character.js';
+import { getLakeBasins } from '../shared/terrain.js';
 
 function flatMat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
@@ -25,6 +26,99 @@ function flatMat(color, opts = {}) {
     metalness: opts.metalness ?? 0.02,
     ...opts,
   });
+}
+
+// ── Water shader helper — depth gradient, foam edge, ripple displacement ──
+function createWaterShader(deepHex, shallowHex, foamHex, isMire) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      time: { value: 0 },
+      deepColor: { value: new THREE.Color(deepHex) },
+      shallowColor: { value: new THREE.Color(shallowHex) },
+      foamColor: { value: new THREE.Color(foamHex) },
+      isMire: { value: isMire ? 1 : 0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying float vDist;
+      uniform float time;
+      void main(){
+        vUv = uv;
+        // distance from center (0 center, 1 edge for CircleGeometry uv)
+        vec2 c = uv - vec2(0.5);
+        vDist = length(c) * 2.0;
+        vec3 pos = position;
+        // subtle radial ripples
+        float ripple = sin(vDist * 11.0 - time * 2.3) * 0.07 * (1.0 - vDist * 0.5);
+        ripple += sin(vDist * 6.0 + time * 1.1 + uv.x*4.0) * 0.045;
+        pos.z += ripple;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec2 vUv;
+      varying float vDist;
+      uniform vec3 deepColor;
+      uniform vec3 shallowColor;
+      uniform vec3 foamColor;
+      uniform float time;
+      uniform float isMire;
+      void main(){
+        float d = clamp(vDist, 0.0, 1.0);
+        // depth gradient: deep center -> shallow edge
+        float depthT = smoothstep(0.0, 0.92, d);
+        // add slight center variation for depth illusion
+        float centerDark = (1.0 - d) * 0.18;
+        vec3 base = mix(deepColor - vec3(centerDark*0.3), shallowColor, depthT);
+        // swamp algae variation
+        if(isMire > 0.5){
+          float algae = sin(vUv.x*8.0 + time*0.4) * sin(vUv.y*7.0 - time*0.5) * 0.08;
+          base += vec3(algae*0.4, algae*0.6, -algae*0.2);
+        }
+        // foam ring at shore edge + animated sparkle
+        float foamEdge = smoothstep(0.74, 0.985, d);
+        float foamFlicker = sin(time*1.9 + vUv.x*12.0) * 0.5 + 0.5;
+        float foam = foamEdge * (0.72 + foamFlicker*0.18);
+        base = mix(base, foamColor, foam * 0.55);
+        // traveling ripple highlight
+        float wave = sin(d*14.0 - time*2.8) * 0.5 + 0.5;
+        wave = pow(wave, 3.0) * 0.08 * (1.0 - foamEdge*0.7);
+        base += vec3(wave);
+        gl_FragColor = vec4(base, 0.94);
+      }
+    `,
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  return mat;
+}
+
+// Cache world-space lake infos for ground sandy shore + path trim
+let cachedLakeInfos = null;
+function getAllLakeInfos() {
+  if (cachedLakeInfos) return cachedLakeInfos;
+  // Prefer terrain basins if baked
+  try {
+    const basins = getLakeBasins();
+    if (basins && basins.length) {
+      cachedLakeInfos = basins.map(b=>({ worldX: b.worldX, worldZ: b.worldZ, radius: b.waterRadius, kind: b.kind }));
+      return cachedLakeInfos;
+    }
+  } catch(e){}
+  // Fallback scan worldData
+  const wd = getWorldData();
+  const arr=[];
+  for(const sq of wd.squares){
+    const cx = (sq.grid?.col ?? sq.col)*200, cz=(sq.grid?.row ?? sq.row)*200;
+    for(const it of (sq.scenery?.exact||[])){
+      if((it.kind==='pond'||it.kind==='murky_pool')&&Number.isFinite(it.x)){
+        arr.push({ worldX: cx+it.x, worldZ: cz+it.z, radius: it.radius||10, kind: it.kind });
+      }
+    }
+  }
+  cachedLakeInfos = arr;
+  return arr;
 }
 
 // ── Wind & Atmosphere Helpers (cheap sine-wave foliage sway) ──
@@ -150,10 +244,17 @@ const MAT = {
   flameRough: new THREE.MeshBasicMaterial({ color: '#ff5226' }),
   emberCore: new THREE.MeshBasicMaterial({ color: '#ff5b1f' }),
   emberBright: new THREE.MeshBasicMaterial({ color: '#ffae42' }),
+  // Upgraded water shaders — depth gradient + foam + ripples (replaces flat waterPond/mire)
+  waterShaderPond: createWaterShader('#1a7fb5', '#3fa7d6', '#e8f4ff', false),
+  waterShaderMire: createWaterShader('#2a4a2e', '#3d5739', '#6b7a4a', true),
+  lilyPad: flatMat('#2d7a3a', { roughness: 0.95 }),
+  lilyFlower: flatMat('#f0a8c8', { roughness: 0.92 }),
   waterPond: flatMat('#3fa7d6', { roughness: 0.25, metalness: 0.1 }),
   sandRim: flatMat('#d4c08d', { roughness: 0.95 }),
   waterMire: flatMat('#3d5739', { roughness: 0.4, metalness: 0.05 }),
   mudRim: flatMat('#3b3326', { roughness: 0.98 }),
+  sandShoreInner: flatMat('#e8d4a0', { roughness: 0.96 }),
+  sandShoreOuter: flatMat('#c9b78a', { roughness: 0.97 }),
   ruinStone: flatMat('#9a968c', { roughness: 0.92 }),
   ruinDark: flatMat('#757168', { roughness: 0.95 }),
   flowers: [
@@ -872,32 +973,164 @@ g.scale.setScalar(scale);
 
   if (kind === 'pond' || kind === 'murky_pool') {
     const r = item.radius || (kind === 'pond' ? 14 : 10);
-    const rimMat = kind === 'pond' ? MAT.sandRim : MAT.mudRim;
-    const waterMat = kind === 'pond' ? MAT.waterPond : MAT.waterMire;
-    const segs = 16;
-
-    const rim = new THREE.Mesh(new THREE.CircleGeometry(r * 1.14, segs), rimMat);
+    const segs = 24;
+    const isPond = kind === 'pond';
+    // Sandy shore rim with vertex-color gradient (inner sand -> outer damp sand/grass blend)
+    const rimGeo = new THREE.CircleGeometry(r * 1.18, segs);
+    // tint rim verts by radius for sandy shore
+    {
+      const pos = rimGeo.attributes.position;
+      const cols = [];
+      const innerC = new THREE.Color(isPond ? '#e8d4a0' : '#5a4e3a');
+      const outerC = new THREE.Color(isPond ? '#c9b78a' : '#3b3326');
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i), y=pos.getY(i);
+        const d=Math.hypot(x,y);
+        const t=Math.min(1, d/(r*1.18));
+        // inner 0-0.72 sand, outer blends to mud/grass
+        const mixT = t < 0.62 ? 0 : (t-0.62)/0.42;
+        const c = innerC.clone().lerp(outerC, mixT);
+        cols.push(c.r,c.g,c.b);
+      }
+      rimGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols,3));
+    }
+    const rimMat = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.96, flatShading:true });
+    ctx.ownedMaterials.push(rimMat);
+    const rim = new THREE.Mesh(rimGeo, rimMat);
     rim.rotation.x = -Math.PI / 2;
-    rim.position.y = 0.04;
+    rim.position.y = 0.035;
+    rim.receiveShadow = true;
     g.add(rim);
 
-    const water = new THREE.Mesh(new THREE.CircleGeometry(r, segs), waterMat);
+    // Water plane with depth shader (clone per instance so uniform time can vary slightly if needed)
+    const baseWaterMat = isPond ? MAT.waterShaderPond : MAT.waterShaderMire;
+    const waterMat = baseWaterMat.clone();
+    waterMat.uniforms = {
+      time: { value: 0 },
+      deepColor: { value: baseWaterMat.uniforms.deepColor.value.clone() },
+      shallowColor: { value: baseWaterMat.uniforms.shallowColor.value.clone() },
+      foamColor: { value: baseWaterMat.uniforms.foamColor.value.clone() },
+      isMire: { value: baseWaterMat.uniforms.isMire.value },
+    };
+    ctx.ownedMaterials.push(waterMat);
+    const waterGeo = new THREE.CircleGeometry(r, 28);
+    const water = new THREE.Mesh(waterGeo, waterMat);
     water.rotation.x = -Math.PI / 2;
-    water.position.y = 0.05;
-    water.receiveShadow = true;
+    water.position.y = 0.08;
+    water.receiveShadow = false;
     g.add(water);
-    water.userData = { swayPhase: item.x*0.05+item.z*0.07, baseY: 0.05 };
-    if (ctx && ctx.animatedWater) ctx.animatedWater.push({ mesh: water, kind, phase: item.x*0.05+item.z*0.07, baseY: 0.05, mat: waterMat });
+    if (ctx && ctx.animatedWater) ctx.animatedWater.push({ mesh: water, kind, phase: item.x*0.07+item.z*0.05, baseY: 0.08, mat: waterMat });
 
-    if (kind === 'murky_pool') {
-      // Subtle floating swamp algae patches
+    // Shore dressing — boulders, reeds clusters, lily pads (deterministic seed from item)
+    const lkSeed = Math.abs((Math.sin(item.x*12.9898 + item.z*78.233) * 43758.5453) % 1);
+    const rngLake = createRng(Math.floor(lkSeed*99999) + 1337);
+    // Boulders / shore rocks ring
+    const boulderCount = Math.max(5, Math.round(r*0.55));
+    for(let i=0;i<boulderCount;i++){
+      const a = (i / boulderCount)*Math.PI*2 + rngLake()*0.4;
+      const rad = r*1.02 + rngLake()*0.9;
+      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42 + rngLake()*0.38, 0), isPond ? MAT.boulder : MAT.mossRock);
+      b.position.set(Math.cos(a)*rad, 0.18, Math.sin(a)*rad);
+      b.scale.set(1.0, 0.6+rngLake()*0.3, 0.9);
+      b.rotation.set(rngLake()*0.3, rngLake()*6.28, rngLake()*0.2);
+      b.castShadow = true;
+      g.add(b);
+    }
+    // Lily pads (pond only)
+    if (isPond) {
+      const lilyCount = Math.max(3, Math.round(r*0.4));
+      for(let i=0;i<lilyCount;i++){
+        const a = (i/lilyCount)*Math.PI*2 + 0.6 + rngLake()*0.5;
+        const rad = r*0.28 + rngLake()*r*0.42;
+        const pad = new THREE.Mesh(new THREE.CircleGeometry(0.38 + rngLake()*0.22, 7), MAT.lilyPad);
+        pad.rotation.x = -Math.PI/2;
+        pad.rotation.z = rngLake()*6.28;
+        // small notch for lily shape
+        pad.position.set(Math.cos(a)*rad, 0.09, Math.sin(a)*rad);
+        g.add(pad);
+        if (rngLake() > 0.55) {
+          const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.12,0), MAT.lilyFlower);
+          fl.position.set(Math.cos(a)*rad + (rngLake()-0.5)*0.15, 0.13, Math.sin(a)*rad + (rngLake()-0.5)*0.15);
+          fl.scale.set(1,0.55,1);
+          g.add(fl);
+        }
+        // micro bob animation
+        if (ctx && ctx.floatingProps) ctx.floatingProps.push({ mesh: pad, baseY: 0.09, phase: rngLake()*6.28, amp: 0.025 });
+      }
+    } else {
+      // murky: algae patches
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + 0.5;
         const pad = new THREE.Mesh(new THREE.CircleGeometry(0.65 + (i % 2) * 0.35, 6), MAT.swampMoss);
         pad.rotation.x = -Math.PI / 2;
-        pad.position.set(Math.cos(a) * r * 0.48, 0.027, Math.sin(a) * r * 0.48);
+        pad.position.set(Math.cos(a) * r * 0.48, 0.09, Math.sin(a) * r * 0.48);
         g.add(pad);
       }
+    }
+    // Reeds tuft ring (slightly sparser — main reeds are scatter ringAround but add a few hand-placed)
+    for(let i=0;i<4;i++){
+      const a=(i/4)*Math.PI*2 + rngLake()*0.6;
+      const rad=r*1.08;
+      const reeds = new THREE.Group();
+      for(let k=0;k<5;k++){
+        const stalk=new THREE.Mesh(GEO.reedStalk, MAT.stem);
+        const ang=(k/5)*0.9 -0.45 + a;
+        stalk.position.set(Math.cos(ang)*0.07, 0.7, Math.sin(ang)*0.07);
+        stalk.rotation.z=(Math.random()-0.5)*0.18;
+        reeds.add(stalk);
+        const tip=new THREE.Mesh(GEO.reedTip, MAT.reedTip);
+        tip.position.set(stalk.position.x, 1.45, stalk.position.z);
+        reeds.add(tip);
+      }
+      reeds.position.set(Math.cos(a)*rad, 0.12, Math.sin(a)*rad);
+      g.add(reeds);
+      if(ctx && ctx.swayingFoliage) ctx.swayingFoliage.push(reeds);
+    }
+    // Bubbling fishing hotspots — 1-2 per lake (animated rings + rising bubbles)
+    const bubCount = r >= 14 ? 2 : 1;
+    for(let b=0;b<bubCount;b++){
+      const a = (b/bubCount)*Math.PI + rngLake()*0.8;
+      const rad = r * (0.32 + rngLake()*0.28);
+      const bubGroup = new THREE.Group();
+      bubGroup.position.set(Math.cos(a)*rad, 0.095, Math.sin(a)*rad);
+      bubGroup.name = `bubbles:${b}`;
+      const bubRing = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.72, 16), MAT.rippleMat.clone());
+      bubRing.rotation.x = -Math.PI/2;
+      bubRing.position.y = 0.01;
+      bubRing.material.transparent = true;
+      bubRing.material.opacity = 0.0;
+      ctx.ownedMaterials.push(bubRing.material);
+      bubGroup.add(bubRing);
+      const bubRing2 = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.98, 16), MAT.rippleMat.clone());
+      bubRing2.rotation.x = -Math.PI/2;
+      bubRing2.position.y = 0.011;
+      bubRing2.material.transparent = true;
+      bubRing2.material.opacity = 0.0;
+      ctx.ownedMaterials.push(bubRing2.material);
+      bubGroup.add(bubRing2);
+      // small foam puff core
+      const puff = new THREE.Mesh(new THREE.CircleGeometry(0.28, 8), new THREE.MeshBasicMaterial({ color:'#dbeafe', transparent:true, opacity:0.55, side:THREE.DoubleSide }));
+      puff.rotation.x = -Math.PI/2;
+      puff.position.y = 0.012;
+      ctx.ownedMaterials.push(puff.material);
+      bubGroup.add(puff);
+      // floating bubble spheres that rise
+      for(let s=0;s<3;s++){
+        const sph = new THREE.Mesh(new THREE.SphereGeometry(0.07 + rngLake()*0.05, 6,6), new THREE.MeshBasicMaterial({ color:'#c7f0ff', transparent:true, opacity:0.0 }));
+        sph.position.set((rngLake()-0.5)*0.5, 0.12 + s*0.18, (rngLake()-0.5)*0.5);
+        ctx.ownedMaterials.push(sph.material);
+        bubGroup.add(sph);
+      }
+      g.add(bubGroup);
+      // compute world pos for fishing hotspot detection
+      const curSq = ctx._curSq;
+      const lakeWorldX = curSq ? curSq.centerX + item.x : item.x;
+      const lakeWorldZ = curSq ? curSq.centerZ + item.z : item.z;
+      const bubWorldX = lakeWorldX + Math.cos(a)*rad;
+      const bubWorldZ = lakeWorldZ + Math.sin(a)*rad;
+      const entry = { group: bubGroup, rings:[bubRing,bubRing2], puff, basePhase: rngLake()*6.28, radius: r, worldX: bubWorldX, worldZ: bubWorldZ, lakeWorldX, lakeWorldZ };
+      if(ctx && ctx.bubbleHotspots) ctx.bubbleHotspots.push(entry);
+      else if(ctx){ ctx.bubbleHotspots = [entry]; }
     }
     return g;
   }
@@ -1679,68 +1912,108 @@ function buildPackedDirtPatch(sq, ctx) {
   return discGroup;
 }
 
-/** Build winding dirt path mesh — Catmull-Rom curve ribbon conforming to terrain (densely subdivided, polygonOffset to prevent clipping) */
+/** Build winding dirt path mesh — Catmull-Rom curve ribbon conforming to terrain (densely subdivided, polygonOffset to prevent clipping).
+ *  Now trims segments that cross any lake (pond/murky_pool) so paths don't paint over water.
+ */
 function buildWindingDirtPath(pathDef, sq, ctx) {
   const pts = pathDef.points || [pathDef.from, pathDef.to];
   if (!pts || pts.length < 2) return null;
   const width = pathDef.width || 5;
   const color = pathDef.color || pathDef.pathColor || sq.pathColor || '#c9ad7c';
   const mat = flatMat(color, { roughness: 0.96 });
-  // Prevent z-fighting with green terrain: polygonOffset pushes path slightly forward in depth buffer
   mat.polygonOffset = true;
   mat.polygonOffsetFactor = -2;
   mat.polygonOffsetUnits = -2;
   ctx.ownedMaterials.push(mat);
 
-  // Build CatmullRom curve in local XZ (Y=0), then sample densely
   const curvePts = pts.map(p => new THREE.Vector3(p.x, 0, p.z));
   const curve = new THREE.CatmullRomCurve3(curvePts);
   curve.tension = 0.35;
-  // Densely subdivide along length so every vertex can snap to terrain height (prevents flat plane clipping through hills)
   const divisions = Math.max(80, pts.length * 16);
   const sampled = curve.getPoints(divisions);
 
-  // Ribbon geometry: two verts per sample (left/right of centerline) — every vertex snaps to terrain
-  const verts = [];
-  const indices = [];
-  const uvs = [];
-  for (let i = 0; i < sampled.length; i++) {
-    const cur = sampled[i];
-    // tangent for perpendicular
-    let tangent;
-    if (i === 0) tangent = sampled[1].clone().sub(cur).normalize();
-    else if (i === sampled.length - 1) tangent = cur.clone().sub(sampled[i - 1]).normalize();
-    else tangent = sampled[i + 1].clone().sub(sampled[i - 1]).normalize();
-    // perp in XZ plane: (-tz, tx)
-    const perp = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize();
-    // width variation: slight taper at ends + winding wobble
-    const tAlong = i / (sampled.length - 1);
-    const taper = tAlong < 0.12 ? 0.7 + tAlong / 0.12 * 0.3 : tAlong > 0.88 ? 0.7 + (1 - tAlong) / 0.12 * 0.3 : 1;
-    const w = (width * 0.5) * taper * (0.95 + Math.sin(i * 0.8) * 0.04);
-    const left = cur.clone().add(perp.clone().multiplyScalar(w));
-    const right = cur.clone().add(perp.clone().multiplyScalar(-w));
-    // Snap every vertex Y coordinate to getTerrainHeight(x, z) + 0.06 so path rides exactly over hills/basin
-    const lh = getGroundHeight(sq.centerX + left.x, sq.centerZ + left.z);
-    const rh = getGroundHeight(sq.centerX + right.x, sq.centerZ + right.z);
-    verts.push(left.x, lh + 0.06, left.z);
-    verts.push(right.x, rh + 0.06, right.z);
-    uvs.push(tAlong, 0);
-    uvs.push(tAlong, 1);
+  // Helper: is world point inside any lake water disc?
+  const lakes = getAllLakeInfos();
+  function insideLake(worldX, worldZ) {
+    for(const lk of lakes){
+      if (Math.hypot(worldX - lk.worldX, worldZ - lk.worldZ) < lk.radius + 1.2) return true;
+    }
+    return false;
   }
-  for (let i = 0; i < sampled.length - 1; i++) {
-    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-    indices.push(a, c, b);
-    indices.push(b, c, d);
+
+  // Split sampled centerline into segments that stay outside lakes
+  const segments = [];
+  let curSeg = [];
+  for(let i=0;i<sampled.length;i++){
+    const s = sampled[i];
+    const wx = sq.centerX + s.x, wz = sq.centerZ + s.z;
+    if (insideLake(wx, wz)) {
+      if (curSeg.length >= 2) segments.push(curSeg);
+      curSeg = [];
+    } else {
+      curSeg.push(s);
+    }
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  mesh.name = `dirt_path:${pathDef.id || 'winding'}`;
-  return mesh;
+  if (curSeg.length >= 2) segments.push(curSeg);
+  if (segments.length === 0) return null;
+  // If only one segment and it's the whole line, render as before; else render group of ribbons
+  if (segments.length === 1 && segments[0].length === sampled.length) {
+    // fast path — single ribbon
+    const seg = segments[0];
+    const verts=[], indices=[], uvs=[];
+    for(let i=0;i<seg.length;i++){
+      const cur=seg[i];
+      let tangent;
+      if(i===0) tangent=seg[1].clone().sub(cur).normalize();
+      else if(i===seg.length-1) tangent=cur.clone().sub(seg[i-1]).normalize();
+      else tangent=seg[i+1].clone().sub(seg[i-1]).normalize();
+      const perp=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();
+      const tAlong=i/(seg.length-1);
+      const taper=tAlong<0.12?0.7+tAlong/0.12*0.3:tAlong>0.88?0.7+(1-tAlong)/0.12*0.3:1;
+      const w=(width*0.5)*taper*(0.95+Math.sin(i*0.8)*0.04);
+      const left=cur.clone().add(perp.clone().multiplyScalar(w));
+      const right=cur.clone().add(perp.clone().multiplyScalar(-w));
+      const lh=getGroundHeight(sq.centerX+left.x,sq.centerZ+left.z);
+      const rh=getGroundHeight(sq.centerX+right.x,sq.centerZ+right.z);
+      verts.push(left.x,lh+0.06,left.z); verts.push(right.x,rh+0.06,right.z);
+      uvs.push(tAlong,0); uvs.push(tAlong,1);
+    }
+    for(let i=0;i<seg.length-1;i++){ const a=i*2,b=a+1,c=a+2,d=a+3; indices.push(a,c,b); indices.push(b,c,d); }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts,3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs,2));
+    geo.setIndex(indices); geo.computeVertexNormals();
+    const mesh=new THREE.Mesh(geo, mat); mesh.receiveShadow=true; mesh.name=`dirt_path:${pathDef.id||'winding'}`; return mesh;
+  }
+  // Multi-segment: combine into a Group with multiple meshes sharing mat
+  const grp=new THREE.Group(); grp.name=`dirt_path:${pathDef.id||'winding'}`;
+  for(const seg of segments){
+    const verts=[], indices=[], uvs=[];
+    for(let i=0;i<seg.length;i++){
+      const cur=seg[i];
+      let tangent;
+      if(i===0) tangent=seg[1].clone().sub(cur).normalize();
+      else if(i===seg.length-1) tangent=cur.clone().sub(seg[i-1]).normalize();
+      else tangent=seg[i+1].clone().sub(seg[i-1]).normalize();
+      const perp=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();
+      const tAlong=i/(seg.length-1);
+      const taper=tAlong<0.12?0.7+tAlong/0.12*0.3:tAlong>0.88?0.7+(1-tAlong)/0.12*0.3:1;
+      const w=(width*0.5)*taper*(0.95+Math.sin(i*0.8)*0.04);
+      const left=cur.clone().add(perp.clone().multiplyScalar(w));
+      const right=cur.clone().add(perp.clone().multiplyScalar(-w));
+      const lh=getGroundHeight(sq.centerX+left.x,sq.centerZ+left.z);
+      const rh=getGroundHeight(sq.centerX+right.x,sq.centerZ+right.z);
+      verts.push(left.x,lh+0.06,left.z); verts.push(right.x,rh+0.06,right.z);
+      uvs.push(tAlong,0); uvs.push(tAlong,1);
+    }
+    for(let i=0;i<seg.length-1;i++){ const a=i*2,b=a+1,c=a+2,d=a+3; indices.push(a,c,b); indices.push(b,c,d); }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts,3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs,2));
+    geo.setIndex(indices); geo.computeVertexNormals();
+    const mesh=new THREE.Mesh(geo, mat); mesh.receiveShadow=true; grp.add(mesh);
+  }
+  return grp;
 }
 
 /**
@@ -1776,11 +2049,39 @@ function buildSquareGroup(sq, ctx) {
     const pA = deformed.attributes.position, nA = deformed.attributes.normal;
     const baseC = new THREE.Color(sq.groundColor);
     const cliffC = new THREE.Color('#3a444f');
+    const sandC = new THREE.Color('#d8c8a0');
+    const sandC2 = new THREE.Color('#c2b48f');
+    // cache lakes for shore blending
+    const _lk = getAllLakeInfos();
     for(let i=0;i<pA.count;i++){
       const ny = nA.getY(i);
       const slope = 1 - Math.max(0, ny);
       const t = Math.max(0, Math.min(1, (slope - 0.52)/0.35));
-      const c = baseC.clone().lerp(cliffC, t*0.55);
+      let c = baseC.clone().lerp(cliffC, t*0.55);
+      // Sandy shore vertex color: blend to sand near any lake edge
+      if (_lk.length) {
+        const wx = sq.centerX + pA.getX(i);
+        // deformed vertex was rotated -PI/2, so original world Z = sq.centerZ - lz, but pA.getZ is world X? Actually after deformation pA is still in local plane space before rotation? Wait pA is nonIndexed PlaneGeometry verts with z=height; x=lx, y=-lz after? Simpler use pA x,z as lx, -lz mapping: worldX = sq.centerX + pA.getX(i), worldZ = sq.centerZ + pA.getY(i) ? Check: PlaneGeometry plane is XY; we set pos Z to height where X=lx, Y = lz (original). After toNonIndexed, pA.getX ~ lx, pA.getY ~ lz. So worldZ = sq.centerZ - pA.getY(i).
+        // Use that approximation:
+        const wz = sq.centerZ - pA.getY(i);
+        // find nearest lake
+        let best=Infinity, bestR=0;
+        for(const lk of _lk){
+          const d=Math.hypot(wx - lk.worldX, wz - lk.worldZ);
+          if(d < best){ best=d; bestR=lk.radius; }
+        }
+        if (best < bestR + 9) {
+          // feather 9u shore band outside water
+          const inner = bestR + 0.6;
+          const outer = bestR + 8.5;
+          let sandT=0;
+          if (best <= inner) sandT = 0.95;
+          else if (best < outer) sandT = 0.95 * (1 - (best - inner)/(outer-inner));
+          // dampen on steep slopes already handled, but blend
+          const sandCol = sandT > 0.5 ? sandC : sandC.clone().lerp(sandC2, (sandT*2-1)*-1);
+          c = c.clone().lerp(sandCol, sandT * 0.92);
+        }
+      }
       cols.push(c.r, c.g, c.b);
     }
     deformed.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
@@ -1895,6 +2196,7 @@ function buildSquareGroup(sq, ctx) {
   }
 
   // 5. All exact & deterministically scattered scenery items — sit on deformed ground
+  ctx._curSq = sq;
   for (const item of sq.items) {
     const prop = buildSceneryProp(item, ctx);
     const wx = sq.centerX + item.x, wz = sq.centerZ + item.z;
@@ -2605,13 +2907,38 @@ export function createGameScene(container) {
       }
     }
 
-    // ── Animated water: subtle bob + UV shimmer via opacity/color ──
+    // ── Animated water shader: drive uniforms.time + subtle bob + bubbling hotspots ──
     for (const w of (buildCtx.animatedWater || [])) {
-      w.mesh.position.y = w.baseY + Math.sin(timeSec * 0.9 + w.phase) * 0.04;
-      // day-dependent shimmer: brighter at noon, darker at dusk
-      const shimmer = 0.5 + Math.sin(timeSec * 1.7 + w.phase) * 0.12;
-      if (w.mat && w.mat.color) {
-        w.mat.emissiveIntensity = shimmer * 0.08;
+      if (w.mat && w.mat.uniforms && w.mat.uniforms.time) w.mat.uniforms.time.value = timeSec * 1.0 + w.phase * 0.6;
+      w.mesh.position.y = w.baseY + Math.sin(timeSec * 0.9 + w.phase) * 0.03;
+    }
+    // Bubbling fishing hotspots — pulsing rings + rising bubbles
+    for (const hs of (buildCtx.bubbleHotspots || [])) {
+      const t = timeSec * 1.0 + hs.basePhase;
+      const pulse = (Math.sin(t*1.4) * 0.5 + 0.5); // 0..1
+      const pulse2 = (Math.sin(t*1.4 + 1.1) * 0.5 + 0.5);
+      // rings scale
+      for(let r=0;r<hs.rings.length;r++){
+        const ring = hs.rings[r];
+        const ph = r===0? pulse : pulse2;
+        const scale = 0.85 + ph * 0.45;
+        ring.scale.set(scale, scale, 1);
+        ring.material.opacity = 0.42 * (1 - ph*0.45);
+      }
+      hs.puff.material.opacity = 0.45 + pulse*0.25;
+      hs.puff.scale.setScalar(0.85 + pulse*0.25);
+      // rising bubble spheres
+      let idx=0;
+      for(const child of hs.group.children){
+        if(child.geometry && child.geometry.type==='SphereGeometry'){
+          const off = idx*0.9;
+          const bubT = ( (t*0.7 + off) % 2.8) / 2.8;
+          child.position.y = 0.12 + bubT * 0.85;
+          child.material.opacity = bubT < 0.75 ? 0.55 * (1 - bubT/0.75) : 0;
+          const s = 0.6 + Math.sin(t*2.0 + off)*0.2;
+          child.scale.setScalar(s);
+          idx++;
+        }
       }
     }
     // Bobbing floating props (boats/barrels)
@@ -3143,6 +3470,8 @@ export function createGameScene(container) {
     worldData,
     gatheringNodes: buildCtx.gatheringNodes,
     fishingSpots: buildCtx.fishingSpots,
+    bubbleHotspots: buildCtx.bubbleHotspots || [],
+    get bubbleHotspotsRef(){ return buildCtx.bubbleHotspots || []; },
     setSquareVisible,
     setDistanceCulling,
     setTargetRing,
