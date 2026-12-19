@@ -2856,6 +2856,7 @@ export function createGameScene(container) {
   const SQUARE_CULL_DIST = WORLD.SQUARE_SIZE * 2.6; // > 420u edge gap (fog vanishes at 395u)
 
   function updateEnvironment(timeSec, dt, focusX = 0, focusZ = 0) {
+    try {
     if (distanceCullingEnabled) {
       for (const sq of worldData.squares) {
         const grp = squareGroups.get(sq.id);
@@ -2948,11 +2949,21 @@ export function createGameScene(container) {
         }
       }
     }
-    // Bobbing floating props (boats/barrels)
+    // Bobbing floating props (boats/barrels + lily pads)
     for (const fp of (buildCtx.floatingProps || [])) {
-      fp.group.position.y = (fp.group.userData.baseY || 0) + Math.sin(timeSec * 1.05 + fp.phase) * 0.08 + Math.cos(timeSec * 0.62 + fp.phase*1.4) * 0.03;
-      fp.group.rotation.z = Math.sin(timeSec * 0.75 + fp.phase) * 0.035;
-      fp.group.rotation.x = Math.cos(timeSec * 0.62 + fp.phase) * 0.025;
+      if (!fp) continue;
+      const target = fp.group || fp.mesh;
+      if (!target || !target.position) continue;
+      const baseY = target.userData?.baseY ?? fp.baseY ?? 0;
+      const ph = fp.phase ?? 0;
+      target.position.y = baseY + Math.sin(timeSec * 1.05 + ph) * 0.08 + Math.cos(timeSec * 0.62 + ph*1.4) * 0.03;
+      if (fp.group) {
+        target.rotation.z = Math.sin(timeSec * 0.75 + ph) * 0.035;
+        target.rotation.x = Math.cos(timeSec * 0.62 + ph) * 0.025;
+      } else {
+        // lily pads bob gently without tilt
+        target.rotation.z = Math.sin(timeSec * 0.75 + ph) * 0.02;
+      }
     }
     // Sparkle motes on harvestables
     for (const sp of (buildCtx.sparkleNodes || [])) {
@@ -3348,6 +3359,7 @@ export function createGameScene(container) {
     const snapZ = Math.round(focusZ / texelSize) * texelSize;
     sun.target.position.set(snapX, 0, snapZ);
     sun.position.set(snapX + 42, 68, snapZ + 34);
+    } catch(e){ console.warn('[updateEnvironment] outer guard', e); }
   }
 
   // Enhanced combat decal: double rotating rings for selected target
