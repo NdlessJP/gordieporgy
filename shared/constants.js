@@ -1027,12 +1027,11 @@ export const CLASSES = {
   monk: {
     id: 'monk',
     name: 'Monk',
-    team: 'dawnsworn',
     role: 'Damage · Melee',
     accent: '#2dd4bf',
     resource: 'chi',
     hasRearBonus: true,
-    description: 'Dawnsworn martial artist who builds Chi through palm strikes and stance flow, flanking foes to unleash whirling flurries, stone wards, and transcendent serenity.',
+    description: 'Disciplined martial artist who builds Chi through palm strikes and stance flow, flanking foes to unleash whirling flurries, stone wards, and transcendent serenity.',
     baseStats: {
       maxHp: 175,
       maxMp: 100,
