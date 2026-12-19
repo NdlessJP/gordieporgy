@@ -36,12 +36,23 @@
           <h1 class="game-title">Verdant Realms</h1>
           <p class="game-subtitle">Customize your adventurer before entering the world</p>
         </div>
-        <div class="spin-hint">↔ Drag character to spin</div>
+        <div class="preview-controls">
+          <div class="spin-hint">↔ Drag to spin</div>
+          <div class="camera-presets" role="group" aria-label="Camera zoom">
+            <button type="button" class="cam-preset-btn is-active" data-cam-preset="body" title="Full Body view">Full Body</button>
+            <button type="button" class="cam-preset-btn" data-cam-preset="portrait" title="Face / Upper Body close-up">Face</button>
+          </div>
+        </div>
       </div>
 
       <!-- Interactive right-docked customization drawer -->
       <aside id="customize-panel" class="customize-card" aria-label="Character customization">
         <form id="join-form" autocomplete="off" novalidate>
+          <!-- Creator mode tabs -->
+          <div class="creator-tabs" role="tablist" aria-label="Creator sections">
+            <button type="button" class="creator-tab is-active" data-tab="race-class" role="tab" aria-selected="true">1. Race &amp; Class</button>
+            <button type="button" class="creator-tab" data-tab="appearance" role="tab" aria-selected="false">2. Appearance &amp; Name</button>
+          </div>
           <!-- Chosen team banner at the top with Change Team button -->
           <div id="chosen-team-bar" class="chosen-team-bar" data-team="dawnsworn">
             <div class="chosen-team-meta">
@@ -57,6 +68,7 @@
             <button type="button" id="change-team-btn" class="change-team-btn">Change Team</button>
           </div>
 
+          <div class="creator-tab-panel is-active" data-panel="race-class">
           <!-- Gender toggle — applies to every race (M/F distinct bodies) -->
           <div class="field-group gender-section">
             <div class="field-header">
@@ -138,6 +150,8 @@
             </div>
           </div>
 
+          </div><!-- /race-class panel -->
+          <div class="creator-tab-panel" data-panel="appearance">
           <div class="field-group">
             <div class="field-header">
               <label for="name-input">Adventurer Name</label>
@@ -197,6 +211,9 @@
             <div id="outfit-picker" class="color-grid" role="radiogroup" aria-label="Outfit color"></div>
           </div>
 
+          <div class="field-group starter-gear-row">
+            <label class="starter-gear-toggle"><input type="checkbox" id="starter-gear-toggle" checked /> <span>Show starter armor</span> <small>(tunic &amp; trim)</small></label>
+          </div>
           <div class="field-group">
             <div class="field-header">
               <label>Body Build</label>
@@ -206,10 +223,12 @@
           </div>
 
           <p id="join-error" class="error-banner" role="alert" hidden></p>
-
-          <div class="action-row">
-            <button type="button" id="randomize-btn" class="secondary-btn">Randomize</button>
-            <button type="submit" id="join-btn" class="primary-btn">Enter World</button>
+          </div><!-- /appearance panel -->
+          <div class="creator-footer">
+            <div class="action-row">
+              <button type="button" id="randomize-btn" class="secondary-btn">Randomize</button>
+              <button type="submit" id="join-btn" class="primary-btn">Enter World</button>
+            </div>
           </div>
         </form>
 

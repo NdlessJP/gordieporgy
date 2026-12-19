@@ -122,6 +122,36 @@ const teamCardsEl = document.getElementById('team-cards');
 const joinOverlay = document.getElementById('join-overlay');
 const customizePanel = document.getElementById('customize-panel');
 const joinForm = document.getElementById('join-form');
+const creatorTabs = customizePanel ? customizePanel.querySelectorAll('.creator-tab') : [];
+const creatorPanels = customizePanel ? customizePanel.querySelectorAll('.creator-tab-panel') : [];
+const starterGearToggle = document.getElementById('starter-gear-toggle');
+let showStarterGear = true;
+function setCreatorTab(tabId) {
+  creatorTabs.forEach(b=>{ const on=b.dataset.tab===tabId; b.classList.toggle('is-active', on); b.setAttribute('aria-selected', String(on)); });
+  creatorPanels.forEach(p=>p.classList.toggle('is-active', p.dataset.panel===tabId));
+}
+if (customizePanel && creatorTabs.length) {
+  creatorTabs.forEach(btn=>btn.addEventListener('click', ()=>setCreatorTab(btn.dataset.tab)));
+  // Auto-switch to Appearance tab when user picks skin/hair/outfit/build via delegation
+  customizePanel.addEventListener('click', (e)=>{
+    const t=e.target.closest('.color-grid, .option-grid');
+    if(t) setCreatorTab('appearance');
+  });
+}
+if (starterGearToggle) {
+  starterGearToggle.addEventListener('change', ()=>{ showStarterGear = starterGearToggle.checked; if (preview && typeof preview.setStarterGearVisible==='function') preview.setStarterGearVisible(showStarterGear); renderAllPickers(); });
+}
+// Camera preset wiring (delegated, preview may not be ready yet — re-wired on init)
+function wireCameraPresets(){
+  document.querySelectorAll('.cam-preset-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('.cam-preset-btn').forEach(b=>b.classList.remove('is-active'));
+      btn.classList.add('is-active');
+      if (preview && typeof preview.setCameraPreset==='function') preview.setCameraPreset(btn.dataset.camPreset);
+    });
+  });
+}
+setTimeout(wireCameraPresets, 300);
 const nameInput = document.getElementById('name-input');
 const nameCount = document.getElementById('name-count');
 const randomNameBtn = document.getElementById('random-name-btn');
@@ -1264,29 +1294,43 @@ function renderClassPicker() {
     if (!ab) return;
     const actionId = ABILITY_ACTION_IDS[idx];
     const li = document.createElement('li');
-    li.title = ab.description;
+    const keyLabel = actionId ? input.getKeyLabel(actionId, { short: true }) : String(idx + 1);
+    // Icon square: first letters + class accent
+    const icon = document.createElement('div');
+    icon.className = 'ab-icon';
+    icon.style.setProperty('--ab-accent', activeCls.accent || '#e7c26d');
+    icon.textContent = ab.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+    icon.setAttribute('aria-hidden', 'true');
+    li.appendChild(icon);
     const key = document.createElement('span');
     key.className = 'ab-key';
     key.dataset.abilitySlot = String(idx);
-    key.textContent = `${actionId ? input.getKeyLabel(actionId, { short: true }) : idx + 1}.`;
+    key.textContent = keyLabel;
     li.appendChild(key);
-    li.appendChild(document.createTextNode(ab.name));
-    if (ab.slotTag) {
-      const tag = document.createElement('span');
-      tag.className = `ab-tag${ab.isMajorCooldown ? ' is-major' : ''}${ab.isInterrupt ? ' is-interrupt' : ''}`;
-      tag.textContent = ab.slotTag;
-      li.appendChild(tag);
-    }
+    const nameShort = document.createElement('span');
+    nameShort.className = 'ab-name';
+    nameShort.textContent = ab.name;
+    li.appendChild(nameShort);
+    // Tooltip
+    const tip = document.createElement('div');
+    tip.className = 'ab-tooltip';
+    const tagStr = ab.slotTag ? ` · ${ab.slotTag}` : '';
+    tip.innerHTML = `<strong>${ab.name}<em> [${keyLabel}]${tagStr}</em></strong>${ab.description}`;
+    li.appendChild(tip);
     classAbilitiesList.appendChild(li);
   });
 }
 
 function applyCharacterChange(nextAppearance, nextClassId) {
+  const prevClass = selectedClassId;
   appearance = normalizeAppearance(nextAppearance);
   selectedClassId = normalizeClassIdForTeam(nextClassId, getTeamIdForRace(appearance.race));
   clearJoinError();
   renderAllPickers();
   preview.setAppearance(appearance, selectedClassId);
+  if (prevClass !== selectedClassId && preview && typeof preview.triggerClassPose === 'function') {
+    preview.triggerClassPose(selectedClassId);
+  }
   saveProfile(nameInput.value, selectedClassId, appearance);
 }
 

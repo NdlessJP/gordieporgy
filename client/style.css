@@ -141,8 +141,7 @@ body {
 }
 
 .spin-hint {
-  align-self: center;
-  padding: 7px 15px;
+  padding: 7px 14px;
   border-radius: 999px;
   background: rgba(14, 23, 33, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -154,23 +153,142 @@ body {
   backdrop-filter: blur(6px);
 }
 
+.preview-controls {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.camera-presets {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(12, 20, 31, 0.58);
+  border: 1px solid rgba(255,255,255,0.14);
+  backdrop-filter: blur(8px);
+}
+
+.cam-preset-btn {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbd9e8;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.cam-preset-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.cam-preset-btn.is-active {
+  background: rgba(231,194,109,0.22);
+  border-color: rgba(231,194,109,0.55);
+  color: #fff6d6;
+  box-shadow: 0 1px 6px rgba(0,0,0,0.25);
+}
+
 .customize-card {
   pointer-events: auto;
   width: 404px;
   max-width: 100%;
   align-self: center;
   max-height: calc(100vh - 32px);
-  overflow-y: auto;
-  padding: 18px 20px 15px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
   border-radius: 18px;
   background: var(--bg-panel-solid);
   border: 1px solid var(--border-gold);
   box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  scrollbar-width: thin;
-  scrollbar-color: rgba(220, 196, 138, 0.35) transparent;
 }
+.customize-card #join-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.customize-card .controls-strip,
+.customize-card .multiplayer-tip {
+  flex-shrink: 0;
+  margin: 8px 18px 0;
+}
+.customize-card .multiplayer-tip { margin-bottom: 10px; }
+
+
+/* ---------- Creator Tabs ---------- */
+.creator-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 14px 8px;
+  flex-shrink: 0;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  background: rgba(8,14,24,0.35);
+}
+.creator-tab {
+  flex: 1;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.10);
+  background: rgba(255,255,255,0.04);
+  color: #9fb3c6;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+.creator-tab:hover { background: rgba(255,255,255,0.08); color: #d6e2ee; }
+.creator-tab.is-active {
+  background: rgba(231,194,109,0.18);
+  border-color: rgba(231,194,109,0.45);
+  color: #fff6d6;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+}
+.creator-tab-panel {
+  display: none;
+  padding: 12px 18px 6px;
+  overflow-y: auto;
+  flex: 1;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(220,196,138,0.28) transparent;
+}
+.creator-tab-panel.is-active { display: block; }
+.creator-footer {
+  flex-shrink: 0;
+  padding: 10px 18px 14px;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  background: rgba(8,14,24,0.42);
+  backdrop-filter: blur(6px);
+}
+.creator-footer .action-row { margin: 0; }
+.starter-gear-row {
+  display: flex;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(231,194,109,0.08);
+  border: 1px dashed rgba(231,194,109,0.28);
+}
+.starter-gear-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #e7c26d;
+  cursor: pointer;
+}
+.starter-gear-toggle small { font-weight: 600; color: #9fb3c6; }
+.starter-gear-toggle input { accent-color: #e7c26d; }
 
 .field-group {
   text-align: left;
@@ -774,30 +892,85 @@ body {
 .class-abilities-list {
   list-style: none;
   margin: 0;
-  padding: 6px 0 0;
+  padding: 7px 0 0;
   border-top: 1px solid rgba(255, 255, 255, 0.09);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px 8px;
-}
-
-.class-abilities-list li {
-  font-size: 10.7px;
-  color: #cddbeb;
   display: flex;
-  align-items: baseline;
-  gap: 5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-wrap: wrap;
+  gap: 7px;
 }
-
+.class-abilities-list li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: help;
+}
+.class-abilities-list .ab-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff6d6;
+  background: linear-gradient(135deg, var(--ab-accent, #e7c26d) 0%, rgba(12,18,28,0.95) 72%);
+  border: 1px solid rgba(255,255,255,0.16);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.18);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.class-abilities-list li:hover .ab-icon {
+  transform: translateY(-1px) scale(1.04);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.22);
+}
 .class-abilities-list .ab-key {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
   color: #ffd97d;
   font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  background: rgba(0,0,0,0.55);
+  border: 1px solid rgba(255,215,0,0.28);
+  border-radius: 4px;
+  padding: 0 3px;
+  line-height: 1.3;
 }
+.class-abilities-list .ab-name {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #cbd9e8;
+  max-width: 42px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  line-height: 1.1;
+}
+/* Tooltip */
+.class-abilities-list li .ab-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 220px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(8,14,24,0.96);
+  border: 1px solid rgba(231,194,109,0.35);
+  color: #e8eef6;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+  z-index: 20;
+}
+.class-abilities-list li:hover .ab-tooltip { opacity: 1; }
+.class-abilities-list li .ab-tooltip strong { display: block; color: #ffe8a3; margin-bottom: 2px; }
+.class-abilities-list li .ab-tooltip em { color: #8fb8e8; font-style: normal; font-weight: 700; }
 
 /* ---------- Unit Frames, Bars & Active Effect Labels ---------- */
 

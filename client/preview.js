@@ -121,6 +121,110 @@ export function createCharacterPreview(world, dragTarget, panelElement, teamLayo
   turntable.rotation.y = INITIAL_YAW;
   stageGroup.add(turntable);
 
+  // ── Camp backdrop behind pedestal (cozy faction corner) ──
+  const backdropGroup = new THREE.Group();
+  backdropGroup.name = 'preview_backdrop';
+  // Position slightly behind and around pedestal so camera sees tents/banners framing hero
+  backdropGroup.position.set(0, 0, -2.8);
+  stageGroup.add(backdropGroup);
+
+  function buildCampBackdrop(teamId) {
+    backdropGroup.clear();
+    const isDawn = teamId === 'dawnsworn';
+    const tentCanvas = isDawn ? '#e8edf2' : '#3d3230';
+    const tentTrim = isDawn ? '#4ea3ff' : '#ef5350';
+    const bannerCol = isDawn ? '#4ea3ff' : '#ef5350';
+    // Ground felt under backdrop to hide green hill gap
+    const felt = new THREE.Mesh(new THREE.CircleGeometry(4.2, 12), new THREE.MeshStandardMaterial({ color: isDawn ? '#6b8a5a' : '#5a4a3d', roughness: 0.95, flatShading: true }));
+    felt.rotation.x = -Math.PI/2;
+    felt.position.y = 0.01;
+    felt.receiveShadow = true;
+    backdropGroup.add(felt);
+    // Two tents flanking
+    const makeTent = (x, z, rotY, scale=1) => {
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.1*scale, 1.25*scale, 1.0*scale, 6), new THREE.MeshStandardMaterial({ color: tentCanvas, roughness: 0.9, flatShading: true }));
+      base.position.y = 0.5*scale;
+      g.add(base);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.2*scale, 0.9*scale, 6), new THREE.MeshStandardMaterial({ color: tentTrim, roughness: 0.85, flatShading: true }));
+      roof.position.y = 1.25*scale;
+      g.add(roof);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,1.6*scale,5), new THREE.MeshStandardMaterial({ color: '#5a3d1e' }));
+      pole.position.y = 0.8*scale;
+      g.add(pole);
+      g.position.set(x, 0, z);
+      g.rotation.y = rotY;
+      return g;
+    };
+    backdropGroup.add(makeTent(-2.6, 0.4, 0.3, 1.0));
+    backdropGroup.add(makeTent(2.4, 0.6, -0.4, 0.92));
+    // Banners
+    const makeBanner = (x, z) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,2.2,5), new THREE.MeshStandardMaterial({ color: '#3b2e1a' }));
+      pole.position.set(x, 1.0, z);
+      backdropGroup.add(pole);
+      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 1.15), new THREE.MeshStandardMaterial({ color: bannerCol, side: THREE.DoubleSide, flatShading: true }));
+      cloth.position.set(x+0.42, 1.55, z);
+      cloth.rotation.y = 0.15;
+      backdropGroup.add(cloth);
+      // crest
+      const crest = new THREE.Mesh(new THREE.CircleGeometry(0.16, 6), new THREE.MeshStandardMaterial({ color: '#ffe9a6', emissive: '#ffe9a6', emissiveIntensity: 0.2 }));
+      crest.position.set(x+0.42, 1.65, z+0.025);
+      backdropGroup.add(crest);
+    };
+    makeBanner(-2.0, -1.1);
+    makeBanner(1.9, -1.0);
+    // Campfire behind pedestal
+    const fireBase = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.62, 0.18, 6), new THREE.MeshStandardMaterial({ color: '#4a3a2a', roughness: 0.95 }));
+    fireBase.position.set(0, 0.09, -1.4);
+    backdropGroup.add(fireBase);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.38, 5), new THREE.MeshBasicMaterial({ color: '#ffae38' }));
+    flame.position.set(0, 0.32, -1.4);
+    flame.userData.isFlame = true;
+    backdropGroup.add(flame);
+    const flameInner = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 5), new THREE.MeshBasicMaterial({ color: '#fff3a8' }));
+    flameInner.position.set(0, 0.34, -1.4);
+    backdropGroup.add(flameInner);
+    // Weapon rack
+    const rack = new THREE.Group();
+    const rackBase = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 0.22), new THREE.MeshStandardMaterial({ color: '#6b4a2a', roughness: 0.9 }));
+    rackBase.position.y = 0.55;
+    rack.add(rackBase);
+    for (let i=-1;i<=1;i++){
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,1.1,5), new THREE.MeshStandardMaterial({ color: '#5a3d1e' }));
+      pole.position.set(i*0.45, 0.65, 0);
+      rack.add(pole);
+      const wpn = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.04), new THREE.MeshStandardMaterial({ color: '#c2ccd6', roughness: 0.35, metalness: 0.45 }));
+      wpn.position.set(i*0.45, 1.15, 0.06);
+      wpn.rotation.z = i*0.18;
+      rack.add(wpn);
+    }
+    rack.position.set(0, 0, -2.1);
+    rack.rotation.y = 0.05;
+    backdropGroup.add(rack);
+    // Crates for clutter
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.55,0.55,0.55), new THREE.MeshStandardMaterial({ color: '#7a5333', roughness: 0.9 }));
+    crate.position.set(-1.2, 0.275, -1.6);
+    crate.castShadow = true;
+    backdropGroup.add(crate);
+    const crate2 = crate.clone();
+    crate2.position.set(1.1, 0.275, -1.55);
+    crate2.scale.set(0.85,0.85,0.85);
+    backdropGroup.add(crate2);
+  }
+  // Initial build (will be updated on appearance change)
+  buildCampBackdrop('dawnsworn');
+
+  // Rim light behind character + soft shadow already exists (shadowDisc) — add warm back light
+  const rimLight = new THREE.PointLight('#ffb86a', 0.0, 6, 2);
+  rimLight.position.set(0, 1.6, -1.1);
+  rimLight.intensity = 1.6;
+  stageGroup.add(rimLight);
+  // Subtle fill from campfire
+  const fireLight = new THREE.PointLight('#ff8c2a', 1.1, 4.5, 1.8);
+  fireLight.position.set(0, 0.5, -1.4);
+  stageGroup.add(fireLight);
+
   stageGroup.visible = false;
   world.scene.add(stageGroup);
 
@@ -200,7 +304,7 @@ export function createCharacterPreview(world, dragTarget, panelElement, teamLayo
         outfit: 0,
         build: 0,
       };
-      const mesh = createCharacterMesh(firstOptionAppearance, firstClassId, { showArmor: true });
+      const mesh = createCharacterMesh(firstOptionAppearance, firstClassId, { showArmor: false });
       // Avoid redundant PCFSoftShadowMap draw calls on the lineup figures;
       // each figure already has a crisp grounded contact shadow disc on its stone pad.
       mesh.traverse((obj) => {
@@ -325,6 +429,11 @@ export function createCharacterPreview(world, dragTarget, panelElement, teamLayo
   let currentClassId = DEFAULT_CLASS_ID;
   let currentHeadTopY = 2.0;
   let previewPendingEquipment = null;
+  let cameraPreset = 'body'; // 'body' | 'portrait'
+  let showStarterGear = true;
+  let classPoseTimer = 0;
+  let classPoseClassId = null;
+  let lastAppearance = null;
 
   // Rotation & drag-to-spin state (character screen only)
   let yaw = INITIAL_YAW;
@@ -357,12 +466,19 @@ export function createCharacterPreview(world, dragTarget, panelElement, teamLayo
       currentMesh = null;
     }
 
-    currentMesh = createCharacterMesh(appearance, currentClassId, { showArmor: true });
+    lastAppearance = appearance;
+    // showArmor:false = tunic/jerkin visible (starter adventurer), true = underwear
+    const useStarterGear = showStarterGear;
+    currentMesh = createCharacterMesh(appearance, currentClassId, { showArmor: !useStarterGear });
     const { rig } = currentMesh.userData;
     currentHeadTopY = rig.headTopY;
     shadowDisc.scale.setScalar(rig.shadowScale);
     pedRingMat.color.set(rig.teamColor);
     turntable.add(currentMesh);
+    // Update camp backdrop to match character's team
+    try { buildCampBackdrop(rig.teamId || currentTeamId); } catch {}
+    // Warm rim light tinted by team
+    try { rimLight.color.set(rig.teamColor || '#ffb86a'); } catch {}
     if (previewPendingEquipment) {
       try { setPreviewEquipment(previewPendingEquipment); } catch {}
     }
@@ -570,9 +686,36 @@ export function createCharacterPreview(world, dragTarget, panelElement, teamLayo
 
     turntable.rotation.y = yaw;
     pedRingMat.opacity = 0.36 + Math.sin(timeSec * 2.5) * 0.1;
+    // Flicker campfire flame + lights
+    try {
+      const flame = backdropGroup.children.find(c=>c.userData && c.userData.isFlame);
+      if (flame) flame.scale.setScalar(0.92 + Math.sin(timeSec*9.2)*0.08 + Math.cos(timeSec*7.1)*0.06);
+      fireLight.intensity = 1.1 + Math.sin(timeSec*8.5)*0.22 + Math.cos(timeSec*6.3)*0.12;
+      rimLight.intensity = 1.6 + Math.sin(timeSec*1.9)*0.15;
+    } catch {}
 
     if (currentMesh) {
+      // Class pose timer: trigger attack anim for ~0.9s after class switch
+      if (classPoseTimer > 0) {
+        classPoseTimer = Math.max(0, classPoseTimer - dt);
+        try {
+          const rig = currentMesh.userData.rig;
+          if (rig) rig.attackTimer = Math.max(rig.attackTimer || 0, classPoseTimer);
+          // Add subtle class-specific extra: bow draw, magic glow
+          if (classPoseClassId) {
+            const spec = currentMesh.userData.rig ? currentMesh.userData : null;
+            // magic glow handled via emissive pulse below
+          }
+        } catch {}
+      }
       animateCharacterMesh(currentMesh, dt, 0, 0, timeSec);
+      // Gentle idle sway on pedestal (also applied to turntable for subtle breathing)
+      turntable.position.y = PEDESTAL_HEIGHT + 0.025 + Math.sin(timeSec*1.05)*0.015;
+      currentMesh.position.y = Math.sin(timeSec*1.2)*0.012;
+      // Magic classes emit soft pulse while posing
+      if (classPoseTimer > 0 && ['wizard','warlock','cleric','druid'].includes(classPoseClassId||'')) {
+        try { currentMesh.traverse(o=>{ if(o.isMesh && o.material && o.material.emissive) o.material.emissiveIntensity = 0.35 + Math.sin(timeSec*6)*0.2; }); } catch {}
+      }
     }
 
     const vw = Math.max(200, window.innerWidth || 1280);
@@ -580,7 +723,19 @@ export function createCharacterPreview(world, dragTarget, panelElement, teamLayo
     const aspect = vw / vh;
     const fovRad = THREE.MathUtils.degToRad(world.camera.fov || 56);
 
-    if (vw >= 820) {
+    if (cameraPreset === 'portrait') {
+      // Face / Upper body close-up: tight framing on head & shoulders
+      const dist = vw >= 820 ? 2.9 : 3.4;
+      const lookY = 1.72; // eye level
+      const camY = lookY + 0.18;
+      const occupiedRightPx = cachedPanelLeft !== null ? Math.max(0, vw - cachedPanelLeft) : 420;
+      const visibleH = 2 * dist * Math.tan(fovRad * 0.5);
+      const visibleW = visibleH * aspect;
+      const shiftX = vw >= 820 ? (occupiedRightPx / (2 * vw)) * visibleW : 0;
+      const shiftY = vw < 820 ? (-(Math.max(0, vh - (cachedPanelTop||vh*0.5)) / (2*vh)) * visibleH * 0.45) : 0;
+      world.camera.position.set(STAGE_X + shiftX, camY + shiftY, STAGE_Z + dist);
+      world.camera.lookAt(STAGE_X + shiftX, lookY + shiftY, STAGE_Z);
+    } else if (vw >= 820) {
       const dist = 5.95;
       const visibleH = 2 * dist * Math.tan(fovRad * 0.5);
       const visibleW = visibleH * aspect;
@@ -632,6 +787,23 @@ export function createCharacterPreview(world, dragTarget, panelElement, teamLayo
       yaw = INITIAL_YAW;
       angularVelocity = 0;
       resumeAutoAt = performance.now() / 1000 + AUTO_RESUME_DELAY;
+    },
+    setCameraPreset(preset) {
+      cameraPreset = preset === 'portrait' ? 'portrait' : 'body';
+      scheduleLayoutRefresh();
+    },
+    getCameraPreset() { return cameraPreset; },
+    setStarterGearVisible(visible) {
+      showStarterGear = Boolean(visible);
+      if (lastAppearance) {
+        // Rebuild mesh to properly switch tunic vs briefs + armor overlays
+        setAppearance(lastAppearance, currentClassId);
+      }
+    },
+    triggerClassPose(classId) {
+      classPoseClassId = classId;
+      classPoseTimer = 0.95;
+      try { if (currentMesh) { const rig=currentMesh.userData.rig; if(rig) rig.attackTimer = 0.95; } } catch {}
     },
     // Backwards-compatible alias
     setVisible(visible) {
