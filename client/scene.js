@@ -97,28 +97,34 @@ function createWaterShader(deepHex, shallowHex, foamHex, isMire) {
 // Cache world-space lake infos for ground sandy shore + path trim
 let cachedLakeInfos = null;
 function getAllLakeInfos() {
-  if (cachedLakeInfos) return cachedLakeInfos;
-  // Prefer terrain basins if baked
   try {
-    const basins = getLakeBasins();
-    if (basins && basins.length) {
-      cachedLakeInfos = basins.map(b=>({ worldX: b.worldX, worldZ: b.worldZ, radius: b.waterRadius, kind: b.kind }));
-      return cachedLakeInfos;
-    }
-  } catch(e){}
-  // Fallback scan worldData
-  const wd = getWorldData();
-  const arr=[];
-  for(const sq of wd.squares){
-    const cx = (sq.grid?.col ?? sq.col)*200, cz=(sq.grid?.row ?? sq.row)*200;
-    for(const it of (sq.scenery?.exact||[])){
-      if((it.kind==='pond'||it.kind==='murky_pool')&&Number.isFinite(it.x)){
-        arr.push({ worldX: cx+it.x, worldZ: cz+it.z, radius: it.radius||10, kind: it.kind });
+    if (cachedLakeInfos) return cachedLakeInfos;
+    // Prefer terrain basins if baked
+    try {
+      const basins = getLakeBasins();
+      if (basins && basins.length) {
+        cachedLakeInfos = basins.map(b=>({ worldX: b.worldX, worldZ: b.worldZ, radius: b.waterRadius, kind: b.kind }));
+        return cachedLakeInfos;
+      }
+    } catch(e){}
+    // Fallback scan worldData
+    const wd = getWorldData();
+    const arr=[];
+    if (!wd || !wd.squares) return [];
+    for(const sq of wd.squares){
+      const cx = (sq.grid?.col ?? sq.col)*200, cz=(sq.grid?.row ?? sq.row)*200;
+      for(const it of (sq.scenery?.exact||[])){
+        if((it.kind==='pond'||it.kind==='murky_pool')&&Number.isFinite(it.x)){
+          arr.push({ worldX: cx+it.x, worldZ: cz+it.z, radius: it.radius||10, kind: it.kind });
+        }
       }
     }
+    cachedLakeInfos = arr;
+    return arr;
+  } catch(e) {
+    console.warn('[scene] getAllLakeInfos failed', e);
+    return [];
   }
-  cachedLakeInfos = arr;
-  return arr;
 }
 
 // ── Wind & Atmosphere Helpers (cheap sine-wave foliage sway) ──
@@ -244,9 +250,9 @@ const MAT = {
   flameRough: new THREE.MeshBasicMaterial({ color: '#ff5226' }),
   emberCore: new THREE.MeshBasicMaterial({ color: '#ff5b1f' }),
   emberBright: new THREE.MeshBasicMaterial({ color: '#ffae42' }),
-  // Upgraded water shaders — depth gradient + foam + ripples (replaces flat waterPond/mire)
-  waterShaderPond: createWaterShader('#1a7fb5', '#3fa7d6', '#e8f4ff', false),
-  waterShaderMire: createWaterShader('#2a4a2e', '#3d5739', '#6b7a4a', true),
+  // Upgraded water shaders — depth gradient + foam + ripples (with flat fallback if shader fails)
+  waterShaderPond: (()=>{ try{ return createWaterShader('#1a7fb5', '#3fa7d6', '#e8f4ff', false); }catch(e){ console.warn('waterShaderPond fallback',e); return flatMat('#3fa7d6', { roughness: 0.25, metalness: 0.1 }); }})(),
+  waterShaderMire: (()=>{ try{ return createWaterShader('#2a4a2e', '#3d5739', '#6b7a4a', true); }catch(e){ console.warn('waterShaderMire fallback',e); return flatMat('#3d5739', { roughness: 0.4, metalness: 0.05 }); }})(),
   lilyPad: flatMat('#2d7a3a', { roughness: 0.95 }),
   lilyFlower: flatMat('#f0a8c8', { roughness: 0.92 }),
   waterPond: flatMat('#3fa7d6', { roughness: 0.25, metalness: 0.1 }),
@@ -2233,6 +2239,7 @@ function buildSquareGroup(sq, ctx) {
 }
 
 export function createGameScene(container) {
+  if(!container) throw new Error('createGameScene: missing container #game-root');
   const worldData = getWorldData();
 
   const scene = new THREE.Scene();

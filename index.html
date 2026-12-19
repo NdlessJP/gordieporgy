@@ -5,9 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Verdant Realms — 3D Multiplayer RPG</title>
     <link rel="stylesheet" href="/client/style.css" />
+    <style>#boot-error{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0e1721;color:#f1f5f9;font-family:monospace;padding:40px;text-align:center;gap:12px}#boot-error[hidden]{display:none}#boot-error h2{color:#f87171;margin:0;font-size:20px}#boot-error pre{max-width:760px;max-height:40vh;overflow:auto;background:rgba(0,0,0,0.4);padding:12px;border-radius:8px;font-size:12px;text-align:left;white-space:pre-wrap;word-break:break-word}#boot-error button{padding:8px 18px;border-radius:999px;border:1px solid rgba(231,194,109,0.4);background:rgba(231,194,109,0.15);color:#e7c26d;cursor:pointer;font-weight:700}</style>
+    <script>window.__bootErrors=[];window.addEventListener('error',function(e){var msg=(e.message||'')+' '+(e.filename||'')+':'+(e.lineno||'')+':'+(e.colno||'');window.__bootErrors.push(msg);try{var el=document.getElementById('boot-error');if(el){el.hidden=false;var p=document.getElementById('boot-error-msg');if(p)p.textContent=window.__bootErrors.join('\n');}}catch(_){}});window.addEventListener('unhandledrejection',function(e){var msg='Unhandled: '+(e.reason&&e.reason.message?e.reason.message:String(e.reason));window.__bootErrors.push(msg);try{var el=document.getElementById('boot-error');if(el){el.hidden=false;var p=document.getElementById('boot-error-msg');if(p)p.textContent=window.__bootErrors.join('\n');}}catch(_){}});</script>
   </head>
   <body>
     <div id="game-root" aria-label="3D Game World"></div>
+    <div id="boot-error" hidden><h2>⚠ Startup Error</h2><p>Verdant Realms hit a client error before the world could load. Copy the details below when reporting.</p><pre id="boot-error-msg">Loading…</pre><button onclick="location.reload()">Reload</button></div>
 
     <!-- Team selection overlay (shown first for new players or when clicking Change Team) -->
     <div id="team-overlay" class="team-overlay" hidden>

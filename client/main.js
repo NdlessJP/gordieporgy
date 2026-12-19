@@ -372,20 +372,37 @@ const zoneBannerName = document.getElementById('zone-banner-name');
 const zoneBannerSub = document.getElementById('zone-banner-sub');
 
 // ---------- Core Subsystems ----------
-const world = createGameScene(gameRoot);
-const vfx = createVfxManager(world.vfxGroup);
-const preview = createCharacterPreview(world, gameRoot, customizePanel, {
-  headerEl: teamHeaderEl,
-  cardsEl: teamCardsEl,
-  onTeamHover: (teamId) => {
-    for (const card of teamCardsEl.children) {
-      card.classList.toggle('is-stage-hover', Boolean(teamId && card.dataset.teamId === teamId));
-    }
-  },
-  onTeamPick: (teamId) => {
-    handleTeamCardChosen(teamId);
-  },
-});
+// Boot-safe init: surface any early throw into the #boot-error overlay instead of silent blue screen
+function showBootError(e){
+  try{
+    const el=document.getElementById('boot-error');
+    const msgEl=document.getElementById('boot-error-msg');
+    if(el) el.hidden=false;
+    if(msgEl) msgEl.textContent=(e && e.stack ? e.stack : String(e)) + '\n\n' + (window.__bootErrors||[]).join('\n');
+    console.error('[boot]',e);
+  }catch(_){}
+  try{ if(teamOverlay) teamOverlay.hidden=false; }catch(_){}
+}
+let world=null, vfx=null, preview=null;
+try{
+  world = createGameScene(gameRoot);
+}catch(e){ showBootError(e); throw e; }
+try{ vfx = createVfxManager(world.vfxGroup); }catch(e){ console.warn('[boot] vfx failed',e); vfx={ spawnDamageNumber:()=>{}, spawnDustPuff:()=>{}, spawnSparkles:()=>{}, tick:()=>{} }; }
+let _previewFailed=false;
+try{
+  preview = createCharacterPreview(world, gameRoot, customizePanel, {
+    headerEl: teamHeaderEl,
+    cardsEl: teamCardsEl,
+    onTeamHover: (teamId) => {
+      for (const card of teamCardsEl.children) {
+        card.classList.toggle('is-stage-hover', Boolean(teamId && card.dataset.teamId === teamId));
+      }
+    },
+    onTeamPick: (teamId) => {
+      handleTeamCardChosen(teamId);
+    },
+  });
+}catch(e){ console.error('[boot] preview failed',e); showBootError(e); _previewFailed=true; preview={ setMode:()=>{}, setName:()=>{}, setAppearance:()=>{}, setHoveredTeam:()=>{}, setCurrentTeamHighlight:()=>{}, setCameraPreset:()=>{}, setStarterGearVisible:()=>{}, triggerClassPose:()=>{}, update:()=>{}, getMode:()=> 'hidden' }; }
 const raycaster = new THREE.Raycaster();
 const pointerNdc = new THREE.Vector2();
 
@@ -1440,38 +1457,44 @@ window.addEventListener('keydown', (e) => {
 // stages to keep team/character switches snappy; enable fog-distance culling upon joining.
 const PREGAME_VISIBLE_SQUARES = new Set(['meadow_camp', 'north_crossing']);
 function applySquareVisibilityForStage(showAll) {
-  world.setDistanceCulling(showAll);
-  for (const sqId of world.squareGroups.keys()) {
-    world.setSquareVisible(sqId, showAll || PREGAME_VISIBLE_SQUARES.has(sqId));
-  }
+  try{
+    if(!world || !world.squareGroups) return;
+    world.setDistanceCulling(showAll);
+    for (const sqId of world.squareGroups.keys()) {
+      world.setSquareVisible(sqId, showAll || PREGAME_VISIBLE_SQUARES.has(sqId));
+    }
+  }catch(e){ console.warn('[stage] applySquareVisibility failed',e); }
 }
 
 function showTeamScreen({ showCurrent = false } = {}) {
-  const currentTeam = showCurrent ? getSelectedTeamId() : null;
-  renderTeamCards(currentTeam);
-  npcsGroup.visible = false;
-  applySquareVisibilityForStage(false);
-  // Reveal DOM overlay BEFORE switching preview mode so cached layout rects read live bounds
-  joinOverlay.hidden = true;
-  teamOverlay.hidden = false;
-  preview.setCurrentTeamHighlight(currentTeam);
-  preview.setHoveredTeam(null);
-  preview.setMode('team');
+  try{
+    const currentTeam = showCurrent ? getSelectedTeamId() : null;
+    renderTeamCards(currentTeam);
+    if(npcsGroup) npcsGroup.visible = false;
+    applySquareVisibilityForStage(false);
+    joinOverlay.hidden = true;
+    teamOverlay.hidden = false;
+    try{ preview.setCurrentTeamHighlight(currentTeam); }catch(_){}
+    try{ preview.setHoveredTeam(null); }catch(_){}
+    try{ preview.setMode('team'); }catch(e){ console.warn('[showTeam] preview team failed',e); }
+  }catch(e){ console.error('[showTeam] failed',e); showBootError(e); teamOverlay.hidden=false; }
 }
 
 function showCharacterScreen() {
-  clearJoinError();
-  renderAllPickers();
-  preview.setName(nameInput.value);
-  preview.setAppearance(appearance, selectedClassId);
-  updateNameMeta();
-  refreshKeyBindingLabels();
-  npcsGroup.visible = false;
-  applySquareVisibilityForStage(false);
-  teamOverlay.hidden = true;
-  joinOverlay.hidden = false;
-  preview.setHoveredTeam(null);
-  preview.setMode('character');
+  try{
+    clearJoinError();
+    renderAllPickers();
+    try{ preview.setName(nameInput.value); }catch(_){}
+    try{ preview.setAppearance(appearance, selectedClassId); }catch(e){ console.warn('[showChar] preview appearance failed',e); }
+    updateNameMeta();
+    refreshKeyBindingLabels();
+    if(npcsGroup) npcsGroup.visible = false;
+    applySquareVisibilityForStage(false);
+    teamOverlay.hidden = true;
+    joinOverlay.hidden = false;
+    try{ preview.setHoveredTeam(null); }catch(_){}
+    try{ preview.setMode('character'); }catch(e){ console.warn('[showChar] preview mode failed',e); }
+  }catch(e){ console.error('[showChar] failed',e); showBootError(e); joinOverlay.hidden=false; }
 }
 
 function handleTeamCardChosen(teamId) {
@@ -4304,6 +4327,7 @@ let lastCoordText = '';
 
 function animate(nowMs) {
   requestAnimationFrame(animate);
+  try {
 
   // Local player movement runs inside requestAnimationFrame using clamped deltaTime
   // Clamp to 0.05 (50ms) to avoid teleport on tab-background bursts; immediate client-side movement
@@ -4599,6 +4623,14 @@ function animate(nowMs) {
     if (!world.isContextLost()) {
       inventoryUI.renderPortraitIfNeeded(world.renderer);
     }
+  }
+  } catch(e){
+    console.error('[animate] frame error', e);
+    try{
+      const el=document.getElementById('boot-error');
+      const m=document.getElementById('boot-error-msg');
+      if(el && m && window.__bootErrors && window.__bootErrors.length<5){ m.textContent += '\n[frame] '+ (e.stack||e.message); el.hidden=false; }
+    }catch(_){}
   }
 }
 
