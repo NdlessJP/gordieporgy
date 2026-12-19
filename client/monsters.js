@@ -491,6 +491,45 @@ function buildMonsterGeometry(tpl) {
       legs.push(legPivot);
     }
     tagHeight = 3.05;
+  } else if (shape === 'hare') {
+    const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 6), mainMat);
+    bodyMesh.scale.set(1.05, 0.78, 1.12); bodyMesh.position.set(0, 0.42, 0); bodyMesh.castShadow=true; body.add(bodyMesh);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), mainMat); head.position.set(0, 0.62, -0.38); head.castShadow=true; body.add(head);
+    for (const sign of [-1,1]) {
+      const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.45, 4, 8), accentMat); ear.position.set(sign*0.11, 0.92, -0.42); ear.rotation.z=sign*0.18; ear.rotation.x=0.15; ear.castShadow=true; body.add(ear);
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.05,0.05,0.03), EYE_DARK); eye.position.set(sign*0.11,0.64,-0.61); body.add(eye);
+    }
+    const tail=new THREE.Mesh(new THREE.SphereGeometry(0.11,6,4), accentMat); tail.position.set(0,0.45,0.38); body.add(tail);
+    const legGeo=new THREE.CapsuleGeometry(0.06,0.18,4,6);
+    for (const [lx,lz] of [[-0.14,-0.12],[0.14,-0.12],[-0.14,0.14],[0.14,0.14]]) { const pivot=new THREE.Group(); pivot.position.set(lx,0.18,lz); const leg=new THREE.Mesh(legGeo, accentMat); leg.position.y=-0.08; pivot.add(leg); body.add(pivot); legs.push(pivot); }
+    tagHeight=1.35;
+  } else if (shape === 'stag') {
+    const torso=new THREE.Mesh(new THREE.BoxGeometry(0.48,0.42,0.92), mainMat); torso.position.set(0,0.68,0); torso.castShadow=true; body.add(torso);
+    const neck=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.16,0.5,6), mainMat); neck.position.set(0,1.0,-0.42); neck.rotation.x=-0.55; neck.castShadow=true; body.add(neck);
+    const head=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.2,0.28), mainMat); head.position.set(0,1.32,-0.68); head.castShadow=true; body.add(head);
+    const snout=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.1,0.18), accentMat); snout.position.set(0,1.28,-0.86); body.add(snout);
+    for (const sign of [-1,1]) {
+      const antlerStem=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.035,0.45,5), accentMat); antlerStem.position.set(sign*0.09,1.58,-0.62); antlerStem.rotation.z=sign*0.35; antlerStem.rotation.x=-0.2; body.add(antlerStem);
+      const antlerFork=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.025,0.28,4), accentMat); antlerFork.position.set(sign*0.16,1.78,-0.6); antlerFork.rotation.z=sign*0.8; body.add(antlerFork);
+      const eye=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.05,0.03), EYE_DARK); eye.position.set(sign*0.11,1.34,-0.78); body.add(eye);
+    }
+    const tail=new THREE.Mesh(new THREE.SphereGeometry(0.08,6,4), accentMat); tail.position.set(0,0.72,0.52); body.add(tail);
+    const legGeo=new THREE.CylinderGeometry(0.045,0.05,0.62,5);
+    for (const [lx,lz] of [[-0.14,-0.32],[0.14,-0.32],[-0.14,0.32],[0.14,0.32]]) { const pivot=new THREE.Group(); pivot.position.set(lx,0.55,lz); const leg=new THREE.Mesh(legGeo, mainMat); leg.position.y=-0.28; leg.castShadow=true; pivot.add(leg); body.add(pivot); legs.push(pivot); }
+    tagHeight=2.05;
+  } else if (shape === 'scout' || shape === 'brigand') {
+    const isBrigand=shape==='brigand';
+    const cloakMat=flatMat(isBrigand ? tpl.primaryColor : tpl.accentColor); const skinMat=flatMat(isBrigand ? '#8b7355' : '#c9a87a');
+    ownedMaterials.push(cloakMat, skinMat);
+    const torso=new THREE.Mesh(new THREE.BoxGeometry(0.44,0.62,0.26), cloakMat); torso.position.y=1.05; torso.castShadow=true; body.add(torso);
+    const head=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.28,0.28), skinMat); head.position.y=1.52; head.castShadow=true; body.add(head);
+    const hood=new THREE.Mesh(new THREE.ConeGeometry(0.24,0.32,6), cloakMat); hood.position.y=1.7; hood.rotation.x=0.15; body.add(hood);
+    const legGeo2=new THREE.BoxGeometry(0.12,0.62,0.12);
+    for (const sign of [-1,1]) { const pivot=new THREE.Group(); pivot.position.set(sign*0.12,0.62,0); const leg=new THREE.Mesh(legGeo2, cloakMat); leg.position.y=-0.28; leg.castShadow=true; pivot.add(leg); body.add(pivot); legs.push(pivot); }
+    const arm=new THREE.Group(); arm.position.set(0.28,1.08,0);
+    const armMesh=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.45,0.09), skinMat); armMesh.position.y=-0.18; arm.add(armMesh);
+    const blade=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.65,0.03), STEEL_MAT); blade.position.set(0,-0.55,-0.18); blade.rotation.x=-Math.PI/2+0.1; arm.add(blade);
+    body.add(arm); legs.push(arm); tagHeight=2.35;
   } else {
     // wisp: floating glowing crystal construct with orbiting shards
     const coreMat = new THREE.MeshStandardMaterial({

@@ -20,7 +20,7 @@ export default {
   cliffColor: '#76828a',
   paths: ['north', 'south', 'west', 'east'],
 
-  clearings: [{ x: 0, z: 0, r: 17 }],
+  clearings: [{ x: 0, z: 0, r: 17 }, { x: 48, z: 48, r: 12 }, { x: -50, z: 50, r: 10 }],
 
   scenery: {
     exact: [
@@ -46,6 +46,29 @@ export default {
       // --- Gathering nodes (Timbering & Mining) ---
       { kind: 'oak_tree', x: -38, z: -38, rot: 0.15 },
       { kind: 'copper_vein', x: 38, z: 38, rot: -0.2 },
+
+      // ── Active Wild Zones — Environmental Storytelling (along east/west & north/south roads) ──
+      { kind: 'broken_wagon', x: 68, z: 6.5, rot: 0.35 },
+      { kind: 'abandoned_campfire', x: -68, z: -6.5, rot: 0.2 },
+      { kind: 'warning_sign', x: 42, z: 8.5, rot: -0.6 },
+      { kind: 'warning_sign', x: -42, z: -8.5, rot: 0.6 },
+      { kind: 'bone_pile', x: 52, z: 4.5 },
+      { kind: 'bone_pile', x: -54, z: -4.0 },
+
+      // ── Mob Camp — humanoid brigands around tents & bonfire (NE quadrant off road) ──
+      { kind: 'wild_tent', x: 48, z: 48, rot: 0.3 },
+      { kind: 'wild_tent', x: 58, z: 42, rot: -0.25 },
+      { kind: 'wild_bonfire', x: 53, z: 52, rot: 0.1 },
+      { kind: 'crate', x: 46, z: 55, rot: 0.4, style: 'rough' },
+
+      // ── Harvestable Wild Nodes — glowing herbs / glimmer ore / ancient rune (click for buffs) ──
+      { kind: 'sunbloom_herb', x: 32, z: 32 },
+      { kind: 'sunbloom_herb', x: -34, z: 38 },
+      { kind: 'mooncap_herb', x: -48, z: 52, rot: 0.2 },
+      { kind: 'ember_shroom', x: 48, z: -38 },
+      { kind: 'glimmer_vein', x: -52, z: -42 },
+      { kind: 'ancient_rune', x: 62, z: 62, rot: 0.4 },
+      { kind: 'ancient_rune', x: -62, z: -58, rot: -0.3 },
     ],
 
     scatter: [
@@ -60,10 +83,19 @@ export default {
     ],
   },
 
-  // 3 low-level starter groups (Lv. 1–3), 180° rotated in Ashen Scrub [2, 2]
+  // 3 low-level starter groups + Active Wild Zones (predator vs prey, mob camp, patrol scout)
   monsterGroups: [
     { id: 'sg_slimes', type: 'meadow_slime', count: 3, x: -42, z: -36, spread: 22 },
     { id: 'sg_beetles', type: 'thorn_beetle', count: 3, x: 42, z: 38, spread: 22 },
     { id: 'sg_crawlers', type: 'fern_crawler', count: 3, x: -28, z: 42, spread: 26 },
+    // Predator vs Prey — neutral critters that flee, wolves hunt them
+    { id: 'sg_hares', type: 'wild_hare', count: 3, x: -36, z: 28, spread: 18 },
+    { id: 'sg_deer', type: 'forest_deer', count: 2, x: 34, z: -28, spread: 16 },
+    { id: 'sg_wolves', type: 'wild_wolf_scout', count: 2, x: -28, z: 32, spread: 14 },
+    // Mob Camp — humanoid brigands grouped around wild tents/bonfire
+    { id: 'sg_brigands', type: 'wild_brigand', count: 3, x: 52, z: 48, spread: 10 },
+    { id: 'sg_thugs', type: 'wild_thug', count: 2, x: 48, z: 54, spread: 8 },
+    // Roaming scout — patrols the road between starter camps
+    { id: 'sg_scout', type: 'road_scout', count: 1, x: 0, z: 0, spread: 32 },
   ],
 };

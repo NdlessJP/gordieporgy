@@ -49,6 +49,15 @@ const GEO = {
   pole: new THREE.CylinderGeometry(0.08, 0.1, 4.4, 6),
   flame: new THREE.ConeGeometry(0.46, 1.15, 5),
   cliffBlock: new THREE.DodecahedronGeometry(1, 0),
+  // Wild Zones
+  wagonBase: new THREE.BoxGeometry(2.4, 0.55, 1.4),
+  wagonWheel: new THREE.CylinderGeometry(0.42, 0.42, 0.18, 8),
+  signPost: new THREE.BoxGeometry(0.12, 1.6, 0.08),
+  signBoard: new THREE.BoxGeometry(1.1, 0.55, 0.08),
+  herbStem: new THREE.CylinderGeometry(0.03, 0.04, 0.42, 5),
+  herbBloom: new THREE.DodecahedronGeometry(0.16, 0),
+  runeSlab: new THREE.BoxGeometry(1.6, 0.25, 1.0),
+  tentCanvas: new THREE.ConeGeometry(1.45, 1.4, 6),
   // Meadow enrichment
   hayBale: new THREE.CylinderGeometry(0.62, 0.62, 1.05, 8),
   pebble: new THREE.DodecahedronGeometry(0.32, 0),
@@ -165,6 +174,18 @@ const MAT = {
   gatheringSelect: new THREE.MeshBasicMaterial({ color: '#4ade80', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
   fishingSpot: new THREE.MeshBasicMaterial({ color: '#60a5fa', transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }),
   fishingSpotInner: new THREE.MeshBasicMaterial({ color: '#93c5fd', transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }),
+  // Wild Zones
+  wagonWood: flatMat('#6b4a2e', { roughness: 0.96 }),
+  wagonCloth: flatMat('#c2b08a', { roughness: 0.98 }),
+  signWood: flatMat('#7a5a36', { roughness: 0.94 }),
+  signGlow: new THREE.MeshStandardMaterial({ color: '#ff6b2b', emissive: '#ff3b1f', emissiveIntensity: 0.85, flatShading: true }),
+  herbSun: new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#f59e0b', emissiveIntensity: 0.65, flatShading: true }),
+  herbMoon: new THREE.MeshStandardMaterial({ color: '#a5b4fc', emissive: '#818cf8', emissiveIntensity: 0.65, flatShading: true }),
+  herbEmber: new THREE.MeshStandardMaterial({ color: '#fb923c', emissive: '#ff6b2b', emissiveIntensity: 0.7, flatShading: true }),
+  glimmerMat: new THREE.MeshStandardMaterial({ color: '#5eead4', emissive: '#2dd4bf', emissiveIntensity: 0.9, flatShading: true }),
+  runeGlow: new THREE.MeshStandardMaterial({ color: '#fde68a', emissive: '#f59e0b', emissiveIntensity: 0.85, flatShading: true }),
+  wildTentCanvas: flatMat('#5e4a35', { roughness: 0.97 }),
+  wildBonfireStone: flatMat('#4a4a4a', { roughness: 0.95 }),
   fishingRod: flatMat('#8b5a2b', { roughness: 0.85 }),
   fishingLine: new THREE.LineBasicMaterial({ color: '#f1f5f9', transparent: true, opacity: 0.9 }),
   fishingFloat: flatMat('#3b82f6', { roughness: 0.4 }),
@@ -1319,6 +1340,86 @@ g.scale.setScalar(scale);
     return g;
   }
 
+  // ── Active Wild Zones — Harvestable glow herbs / glimmer ore / ancient rune ──
+  if (kind === 'sunbloom_herb' || kind === 'mooncap_herb' || kind === 'ember_shroom') {
+    const mat = kind==='sunbloom_herb' ? MAT.herbSun : kind==='mooncap_herb' ? MAT.herbMoon : MAT.herbEmber;
+    const stem = new THREE.Mesh(GEO.herbStem, MAT.grassA);
+    stem.position.y=0.21; stem.castShadow=true; g.add(stem);
+    const bloom = new THREE.Mesh(GEO.herbBloom, mat);
+    bloom.position.y=0.48; bloom.scale.set(1.1,0.9,1.1); bloom.castShadow=true; g.add(bloom);
+    // Small point light aura
+    const aura = new THREE.Mesh(new THREE.CircleGeometry(0.45, 12), new THREE.MeshBasicMaterial({ color: mat.color, transparent:true, opacity:0.18, side:THREE.DoubleSide, depthWrite:false }));
+    aura.rotation.x=-Math.PI/2; aura.position.y=0.04; g.add(aura);
+    g.userData.isGatheringNode=true; g.userData.gatherPuff=bloom;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.55,0.75,16), MAT.gatherSelect);
+    ring.rotation.x=-Math.PI/2; ring.position.y=0.04; ring.visible=false; g.add(ring); g.userData.gatherRing=ring;
+    const hb=new THREE.Mesh(new THREE.CylinderGeometry(0.9,0.9,1.4,8), new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false})); hb.position.y=0.55; hb.userData.entityKind='gathering_node'; hb.userData.isGatheringHitbox=true; hb.userData.nodeKind=kind; g.userData.hitbox=hb; g.add(hb);
+    if (ctx && Array.isArray(ctx.gatheringNodes)) ctx.gatheringNodes.push(g);
+    g.userData.nodeKind=kind;
+    // pulsate for glow
+    if (ctx) { if (!ctx.animatedGlowHerbs) ctx.animatedGlowHerbs=[]; ctx.animatedGlowHerbs.push({ mesh: bloom, kind, phase: item.x*0.21+item.z*0.33 }); }
+    g.scale.setScalar(scale); return g;
+  }
+  if (kind === 'glimmer_vein') {
+    const rockMesh = new THREE.Mesh(GEO.rock, MAT.glimmerMat); rockMesh.position.y=0.55; rockMesh.scale.set(1.15,0.85,1.15); rockMesh.castShadow=true; g.add(rockMesh);
+    const fleck=new THREE.Mesh(new THREE.SphereGeometry(0.2,6,6), MAT.glimmerMat); fleck.position.set(0.35,0.7,0.2); g.add(fleck);
+    const ring=new THREE.Mesh(new THREE.RingGeometry(0.85,1.05,16), MAT.gatherSelect); ring.rotation.x=-Math.PI/2; ring.position.y=0.04; ring.visible=false; g.add(ring);
+    const hb=new THREE.Mesh(new THREE.CylinderGeometry(1.45,1.45,2.6,8), new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false})); hb.position.y=0.75; hb.userData.entityKind='gathering_node'; hb.userData.isGatheringHitbox=true; hb.userData.nodeKind=kind; g.userData.hitbox=hb; g.add(hb);
+    g.userData.isGatheringNode=true; g.userData.gatherRing=ring; g.userData.gatherRock=rockMesh; if(ctx&&Array.isArray(ctx.gatheringNodes)) ctx.gatheringNodes.push(g); g.userData.nodeKind=kind; g.scale.setScalar(scale); return g;
+  }
+  if (kind === 'ancient_rune') {
+    const slab=new THREE.Mesh(GEO.runeSlab, flatMat('#7a7265')); slab.position.y=0.14; slab.castShadow=true; slab.receiveShadow=true; g.add(slab);
+    const rune=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,0.08,6), MAT.runeGlow); rune.position.y=0.32; rune.rotation.y=0.25; g.add(rune);
+    const glow=new THREE.Mesh(new THREE.CircleGeometry(0.62,12), new THREE.MeshBasicMaterial({color: MAT.runeGlow.color, transparent:true, opacity:0.22, side:THREE.DoubleSide, depthWrite:false})); glow.rotation.x=-Math.PI/2; glow.position.y=0.31; g.add(glow);
+    g.userData.isGatheringNode=true; g.userData.gatherPuff=rune;
+    const ring=new THREE.Mesh(new THREE.RingGeometry(0.85,1.05,16), MAT.gatherSelect); ring.rotation.x=-Math.PI/2; ring.position.y=0.04; ring.visible=false; g.add(ring); g.userData.gatherRing=ring;
+    const hb=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,1.8,8), new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false})); hb.position.y=0.65; hb.userData.entityKind='gathering_node'; hb.userData.isGatheringHitbox=true; hb.userData.nodeKind=kind; g.userData.hitbox=hb; g.add(hb);
+    if(ctx&&Array.isArray(ctx.gatheringNodes)) ctx.gatheringNodes.push(g); g.userData.nodeKind=kind;
+    if(ctx){ if(!ctx.animatedRunes) ctx.animatedRunes=[]; ctx.animatedRunes.push({ mesh:rune, phase: item.x*0.18+item.z*0.41 }); }
+    g.scale.setScalar(scale); return g;
+  }
+
+  // ── Active Wild Zones — Environmental Storytelling ──
+  if (kind === 'broken_wagon') {
+    const base=new THREE.Mesh(GEO.wagonBase, MAT.wagonWood); base.position.y=0.45; base.rotation.y=0.2; base.castShadow=true; g.add(base);
+    const cloth=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.35,1.0), MAT.wagonCloth); cloth.position.set(0,0.72,0); cloth.castShadow=true; g.add(cloth);
+    for (const sx of [-0.95,0.95]) for (const sz of [-0.45,0.45]) {
+      const wheel=new THREE.Mesh(GEO.wagonWheel, MAT.wagonWood); wheel.position.set(sx*1.05,0.28,sz*0.55); wheel.rotation.z=Math.PI/2; wheel.rotation.y=(Math.random()-0.5)*0.3; wheel.castShadow=true; g.add(wheel);
+    }
+    // broken tilt
+    g.rotation.z=-0.12; g.position.y=0.05;
+    g.scale.setScalar(scale); return g;
+  }
+  if (kind === 'abandoned_campfire') {
+    // cold ash ring, no flame
+    for (let i=0;i<6;i++){ const a=(i/6)*Math.PI*2; const stone=new THREE.Mesh(new THREE.DodecahedronGeometry(0.18,0), MAT.wildBonfireStone); stone.position.set(Math.cos(a)*0.5,0.12,Math.sin(a)*0.5); stone.scale.set(1,0.5,0.8); g.add(stone); }
+    const ash=new THREE.Mesh(new THREE.CircleGeometry(0.42,10), flatMat('#2a2a2a')); ash.rotation.x=-Math.PI/2; ash.position.y=0.025; g.add(ash);
+    const char=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.08,0.35,5), flatMat('#1a1a1a')); char.position.set(0.12,0.18,0.05); char.rotation.z=0.6; g.add(char);
+    g.scale.setScalar(scale); return g;
+  }
+  if (kind === 'warning_sign') {
+    const post=new THREE.Mesh(GEO.signPost, MAT.signWood); post.position.y=0.8; post.castShadow=true; g.add(post);
+    const board=new THREE.Mesh(GEO.signBoard, MAT.signWood); board.position.set(0,1.15,0.08); board.castShadow=true; g.add(board);
+    const skull=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.22,0.08), MAT.signGlow); skull.position.set(0,1.15,0.14); g.add(skull);
+    // text plane placeholder — canvas not needed, just color
+    g.scale.setScalar(scale); return g;
+  }
+  if (kind === 'bone_pile') {
+    for(let i=0;i<4;i++){ const b=new THREE.Mesh(new THREE.CapsuleGeometry(0.07,0.28,4,6), flatMat('#d8d3c2')); b.position.set((Math.random()-0.5)*0.6,0.12,(Math.random()-0.5)*0.6); b.rotation.set(Math.random()*Math.PI,Math.random()*Math.PI,0); g.add(b); }
+    g.scale.setScalar(scale); return g;
+  }
+  if (kind === 'wild_tent') {
+    const canvas=new THREE.Mesh(GEO.tentCanvas, MAT.wildTentCanvas); canvas.position.y=0.7; canvas.castShadow=true; g.add(canvas);
+    const base=new THREE.Mesh(new THREE.CircleGeometry(1.25,6), flatMat('#4a3d2a')); base.rotation.x=-Math.PI/2; base.position.y=0.03; g.add(base);
+    g.scale.setScalar(scale); return g;
+  }
+  if (kind === 'wild_bonfire') {
+    for(let i=0;i<5;i++){ const a=(i/5)*Math.PI*2; const stone=new THREE.Mesh(new THREE.DodecahedronGeometry(0.22,0), MAT.wildBonfireStone); stone.position.set(Math.cos(a)*0.62,0.14,Math.sin(a)*0.62); stone.scale.set(1,0.6,0.9); g.add(stone); }
+    const flame=new THREE.Mesh(new THREE.ConeGeometry(0.32,0.62,5), MAT.flameWarm); flame.position.y=0.48; g.add(flame);
+    const core=new THREE.Mesh(new THREE.ConeGeometry(0.18,0.38,5), MAT.flameCore); core.position.y=0.42; g.add(core);
+    g.scale.setScalar(scale); return g;
+  }
+
   // --- Camp life props ---
   if (kind === 'anvil') {
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.34, 0.65), MAT.woodDark);
@@ -1717,6 +1818,8 @@ export function createGameScene(container) {
     safeZoneRings: [],
     fishingSpots: [],
     gatheringNodes: [],
+    animatedGlowHerbs: [],
+    animatedRunes: [],
   };
 
   for (const sq of worldData.squares) {
@@ -2130,6 +2233,20 @@ export function createGameScene(container) {
     for (const em of buildCtx.animatedEmbers) {
       const s = 0.94 + Math.sin(timeSec * 3.1 + em.seed) * 0.08;
       em.mesh.scale.setScalar(s);
+    }
+    // Pulse wild glow herbs & ancient runes
+    if (buildCtx.animatedGlowHerbs) {
+      for (const gh of buildCtx.animatedGlowHerbs) {
+        const s=1+Math.sin(timeSec*2.2+gh.phase)*0.12;
+        gh.mesh.scale.setScalar(s);
+        if (gh.mesh.material && gh.mesh.material.emissiveIntensity!==undefined) gh.mesh.material.emissiveIntensity=0.55+Math.sin(timeSec*2.2+gh.phase)*0.22;
+      }
+    }
+    if (buildCtx.animatedRunes) {
+      for (const r of buildCtx.animatedRunes) {
+        r.mesh.rotation.y = timeSec*0.7 + r.phase;
+        const s=1+Math.sin(timeSec*1.8+r.phase)*0.06; r.mesh.scale.setScalar(s);
+      }
     }
 
     // Soft breathing opacity on team safe-zone boundary rings

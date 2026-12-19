@@ -245,6 +245,31 @@ export function createGatheringManager({ players, worldData, broadcastJson, send
       nodeId: node.id,
     });
 
+    // Active Wild Zones: if node grants a temporary buff (herb/ruin), apply it as a timed modifier effect
+    let buffApplied = null;
+    if (node.spec.buff && !player.dead) {
+      const b = node.spec.buff;
+      const buffEff = {
+        id: b.id,
+        type: 'modifier',
+        label: b.label,
+        category: 'buff',
+        color: b.color || '#fde68a',
+        sourceId: player.id,
+        duration: b.duration,
+        remaining: b.duration,
+        stat: b.stat,
+        multiplier: b.multiplier,
+        appliedAt: Date.now(),
+      };
+      // Replace existing same id or push
+      const existingIdx = player.effects.findIndex((e) => e.id === b.id);
+      if (existingIdx >= 0) player.effects[existingIdx] = buffEff;
+      else player.effects.push(buffEff);
+      buffApplied = b;
+      grantedText += ` — ${b.label}!`;
+    }
+
     // Send inventory and profession updates
     if (sendInventoryState) {
       sendInventoryState(player, [{ kind: 'loot', itemId, quality: specItem ? specItem.quality : 'crude', message: grantedText + ` (+${xpGain} ${node.spec.profession} XP${levelUpText})` }]);
@@ -262,16 +287,30 @@ export function createGatheringManager({ players, worldData, broadcastJson, send
       profession: node.spec.profession,
       leveled: xpRes ? xpRes.leveled : false,
       newLevel: xpRes ? xpRes.newLevel : null,
+      buff: buffApplied || undefined,
     });
 
-    // Floating text
+    // Floating text — includes buff name if applied
+    const ftText = buffApplied ? `${grantedText}` : grantedText;
     broadcastJson({
       type: MSG.COMBAT_EVENT,
       kind: 'floating_text',
-      floatingTexts: [{ targetId: player.id, x: Math.round(player.state.x * 1000) / 1000, z: Math.round(player.state.z * 1000) / 1000, text: grantedText, kind: 'loot' }],
+      floatingTexts: [{ targetId: player.id, x: Math.round(player.state.x * 1000) / 1000, z: Math.round(player.state.z * 1000) / 1000, text: ftText, kind: buffApplied ? 'buff' : 'loot' }],
     });
 
-    console.log(`[gathering] ${player.name} completed ${node.spec.name} got ${itemId} x${dropQty} +${xpGain} xp`);
+    if (buffApplied) {
+      // Also push a buff visual event so client can show VFX
+      broadcastJson({
+        type: MSG.COMBAT_EVENT,
+        kind: 'buff_gained',
+        targetId: player.id,
+        buffId: buffApplied.id,
+        label: buffApplied.label,
+        color: buffApplied.color,
+      });
+    }
+
+    console.log(`[gathering] ${player.name} completed ${node.spec.name} got ${itemId} x${dropQty} +${xpGain} xp${buffApplied ? ' +buff '+buffApplied.id : ''}`);
   }
 
   function tick(now) {

@@ -20,7 +20,7 @@ export default {
   cliffColor: '#3f3a3c',
   paths: ['north', 'south', 'west', 'east'],
 
-  clearings: [{ x: 0, z: 0, r: 17 }],
+  clearings: [{ x: 0, z: 0, r: 17 }, { x: -48, z: -48, r: 12 }, { x: 50, z: -50, r: 10 }],
 
   scenery: {
     exact: [
@@ -47,6 +47,27 @@ export default {
       // --- Gathering nodes (Timbering & Mining) ---
       { kind: 'oak_tree', x: 38, z: 38, rot: 0.15 },
       { kind: 'copper_vein', x: -38, z: -38, rot: -0.2 },
+
+      // ── Active Wild Zones — Environmental Storytelling (180° mirror of Sunlit Glade) ──
+      { kind: 'broken_wagon', x: -68, z: -6.5, rot: -2.8 },
+      { kind: 'abandoned_campfire', x: 68, z: 6.5, rot: -0.2 },
+      { kind: 'warning_sign', x: -42, z: -8.5, rot: 2.55 },
+      { kind: 'warning_sign', x: 42, z: 8.5, rot: -2.55 },
+      { kind: 'bone_pile', x: -52, z: -4.5 },
+      { kind: 'bone_pile', x: 54, z: 4.0 },
+      // Mob Camp — 180° mirror NE -> SW
+      { kind: 'wild_tent', x: -48, z: -48, rot: -2.85 },
+      { kind: 'wild_tent', x: -58, z: -42, rot: 2.9 },
+      { kind: 'wild_bonfire', x: -53, z: -52, rot: 0.1 },
+      { kind: 'crate', x: -46, z: -55, rot: -2.7, style: 'rough' },
+      // Wild harvest nodes — mirror positions
+      { kind: 'sunbloom_herb', x: -32, z: -32 },
+      { kind: 'sunbloom_herb', x: 34, z: -38 },
+      { kind: 'mooncap_herb', x: 48, z: -52, rot: -0.2 },
+      { kind: 'ember_shroom', x: -48, z: 38 },
+      { kind: 'glimmer_vein', x: 52, z: 42 },
+      { kind: 'ancient_rune', x: -62, z: -62, rot: -2.75 },
+      { kind: 'ancient_rune', x: 62, z: 58, rot: 2.85 },
     ],
 
     scatter: [
@@ -58,10 +79,15 @@ export default {
     ],
   },
 
-  // 3 low-level starter groups (Lv. 1–3) — exact 180° rotational mirror (-x, -z) of Sunlit Glade
+  // 3 low-level starter groups + Active Wild Zones (180° mirror of Sunlit Glade)
   monsterGroups: [
     { id: 'as_slimes', type: 'cinder_slime', count: 3, x: 42, z: 36, spread: 22 },
     { id: 'as_beetles', type: 'slag_beetle', count: 3, x: -42, z: -38, spread: 22 },
     { id: 'as_crawlers', type: 'ash_crawler', count: 3, x: 28, z: -42, spread: 26 },
+    { id: 'as_hares', type: 'wild_hare', count: 3, x: 36, z: -28, spread: 18 },
+    { id: 'as_deer', type: 'forest_deer', count: 2, x: -34, z: 28, spread: 16 },
+    { id: 'as_wolves', type: 'wild_wolf_scout', count: 2, x: 28, z: -32, spread: 14 },
+    { id: 'as_brigands', type: 'wild_thug', count: 3, x: -52, z: -48, spread: 10 },
+    { id: 'as_thugs', type: 'wild_brigand', count: 2, x: -48, z: -54, spread: 8 },
   ],
 };

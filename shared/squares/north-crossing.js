@@ -51,6 +51,26 @@ export default {
       { kind: 'silver_vein', x: 52, z: -48, rot: -0.2 },
       { kind: 'ancient_tree', x: 0, z: 42, rot: 0.1 },
       { kind: 'mithril_vein', x: 0, z: -42, rot: -0.1 },
+      // ── Active Wild Zones — storytelling along the west/east road & south trail ──
+      { kind: 'broken_wagon', x: -42, z: -6.5, rot: 0.5 },
+      { kind: 'broken_wagon', x: 42, z: 6.5, rot: -2.6 },
+      { kind: 'abandoned_campfire', x: 0, z: 18, rot: 0.2 },
+      { kind: 'warning_sign', x: -28, z: 8, rot: 0.5 },
+      { kind: 'warning_sign', x: 28, z: -8, rot: -0.5 },
+      { kind: 'bone_pile', x: -38, z: 6 },
+      { kind: 'bone_pile', x: 38, z: -6 },
+      // Mob camp tucked off the south road (humanoids around bonfire)
+      { kind: 'wild_tent', x: -38, z: 42, rot: 0.2 },
+      { kind: 'wild_bonfire', x: -42, z: 48 },
+      { kind: 'crate', x: -36, z: 50, rot: -0.3 },
+      { kind: 'wild_tent', x: 38, z: 42, rot: -0.2 },
+      { kind: 'wild_bonfire', x: 42, z: 48 },
+      // Harvestable wild nodes — glowing herbs / ancient rune in the woods
+      { kind: 'sunbloom_herb', x: -28, z: 28 },
+      { kind: 'mooncap_herb', x: 28, z: 28 },
+      { kind: 'ember_shroom', x: -32, z: -28 },
+      { kind: 'glimmer_vein', x: 30, z: -32 },
+      { kind: 'ancient_rune', x: 0, z: -48, rot: 0.3 },
     ],
 
     // `symmetricX: true` mirrors every scattered item across x = 0 (fair west-to-east)
@@ -64,12 +84,18 @@ export default {
     ],
   },
 
-  // 4 symmetrical outer groups (Lv. 4–5) + 1 strong elite monster in the center (Lv. 6)
+  // 4 symmetrical outer groups (Lv. 4–5) + elite + Active Wild Zones (critters & mob camp)
   monsterGroups: [
     { id: 'nc_wolves_west', type: 'bramble_wolf', count: 3, x: -46, z: -42, spread: 26 },
     { id: 'nc_wolves_east', type: 'bramble_wolf', count: 3, x: 46, z: -42, spread: 26 },
     { id: 'nc_hounds_west', type: 'timber_hound', count: 3, x: -46, z: 42, spread: 26 },
     { id: 'nc_hounds_east', type: 'timber_hound', count: 3, x: 46, z: 42, spread: 26 },
     { id: 'nc_center_bear', type: 'briar_bear', count: 1, x: 0, z: 0, spread: 0 },
+    // Predator vs Prey — deer & hares flee, wolves hunt
+    { id: 'nc_hares', type: 'wild_hare', count: 2, x: -18, z: 22, spread: 14 },
+    { id: 'nc_deer', type: 'forest_deer', count: 2, x: 18, z: 18, spread: 14 },
+    // Mob camp — brigands around tents
+    { id: 'nc_brigands_west', type: 'wild_brigand', count: 2, x: -38, z: 42, spread: 8 },
+    { id: 'nc_brigands_east', type: 'wild_thug', count: 2, x: 38, z: 42, spread: 8 },
   ],
 };

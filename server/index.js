@@ -1170,6 +1170,166 @@ function tickMonsters(dt, now, effCtx) {
       continue;
     }
 
+    // ── Active Wild Zones: Predator vs Prey — neutral critters flee from players & predators ──
+    if (tpl.isCritter) {
+      let fleeDx = 0, fleeDz = 0, fleeScore = 0;
+      const fleeRange = tpl.fleeRange || 11;
+      // Flee from nearest player inside fleeRange (unsafe only)
+      let nearestPlayer = null, nearestPDist = Infinity;
+      for (const p of players.values()) {
+        if (p.dead) continue;
+        if (isInSafeZone(p.state.x, p.state.z, null, worldData)) continue;
+        if (p.state.y > FLIGHT.AGGRO_CLEAR_HEIGHT) continue;
+        const d = Math.hypot(m.x - p.state.x, m.z - p.state.z);
+        if (d < fleeRange && d < nearestPDist) { nearestPDist = d; nearestPlayer = p; }
+      }
+      if (nearestPlayer) {
+        const dx = m.x - nearestPlayer.state.x;
+        const dz = m.z - nearestPlayer.state.z;
+        const len = Math.hypot(dx, dz) || 1;
+        // weight inversely with distance
+        const w = (fleeRange - nearestPDist) / fleeRange + 0.2;
+        fleeDx += (dx/len) * w;
+        fleeDz += (dz/len) * w;
+        fleeScore += w;
+      }
+      // Also flee from nearby predator wolves
+      for (const other of monsters.values()) {
+        if (other.id === m.id || other.dead) continue;
+        const otpl = MONSTER_TYPES[other.type];
+        if (!otpl || !otpl.isPredator) continue;
+        const d = Math.hypot(m.x - other.x, m.z - other.z);
+        if (d < 9) {
+          const dx = m.x - other.x;
+          const dz = m.z - other.z;
+          const len = Math.hypot(dx, dz) || 1;
+          const w = (9 - d)/9 + 0.5;
+          fleeDx += (dx/len) * w;
+          fleeDz += (dz/len) * w;
+          fleeScore += w;
+        }
+      }
+      if (fleeScore > 0.01) {
+        const len = Math.hypot(fleeDx, fleeDz) || 1;
+        fleeDx/=len; fleeDz/=len;
+        const fleeSpeed = tpl.speed * 1.25;
+        const prevX = m.x, prevZ = m.z;
+        m.x += fleeDx * fleeSpeed * dt;
+        m.z += fleeDz * fleeSpeed * dt;
+        m.yaw = Math.atan2(-fleeDx, -fleeDz);
+        resolveWorldCollisions(m, tpl.radius, worldData, prevX, prevZ);
+        pushOutOfSafeZones(m, tpl.radius, worldData);
+        m.aiState = 'flee';
+        continue;
+      }
+      // Gentle wander when not fleeing
+      if (!m.wanderX || m.aiState === 'flee') {
+        m.aiState = 'idle';
+        m.wanderWait = Math.random()*1.0;
+      }
+      // fall through to wander logic below (shared)
+    }
+
+    // ── Active Wild Zones: Predator hunt — wolves chase nearest critter when no player target ──
+    if (tpl.isPredator) {
+      let nearestCritter = null, nearestCDist = Infinity;
+      const huntRange = tpl.huntRange || 18;
+      for (const other of monsters.values()) {
+        if (other.dead) continue;
+        const otpl = MONSTER_TYPES[other.type];
+        if (!otpl || !otpl.isCritter) continue;
+        const d = Math.hypot(m.x - other.x, m.z - other.z);
+        if (d < huntRange && d < nearestCDist) { nearestCDist = d; nearestCritter = other; }
+      }
+      if (nearestCritter) {
+        // If player not already targeted or critter closer than player, chase critter
+        let chaseCritter = false;
+        const targetPlayer = m.targetPlayerId ? players.get(m.targetPlayerId) : null;
+        if (!targetPlayer) chaseCritter = true;
+        else {
+          const dPlayer = Math.hypot(m.x - targetPlayer.state.x, m.z - targetPlayer.state.z);
+          if (nearestCDist < dPlayer * 0.9) chaseCritter = true;
+        }
+        if (chaseCritter) {
+          const dx = nearestCritter.x - m.x;
+          const dz = nearestCritter.z - m.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.05) m.yaw = Math.atan2(-dx, -dz);
+          if (dist <= tpl.attackRange + 0.4 && m.attackCooldown <= 0) {
+            m.attackCooldown = tpl.attackCooldown;
+            // Deal damage to critter directly (monster vs monster)
+            const dmg = tpl.damage;
+            nearestCritter.hp -= dmg;
+            if (nearestCritter.hp <= 0) {
+              nearestCritter.dead = true;
+              nearestCritter.respawnTimer = nearestCritter.respawnSeconds || 12;
+              nearestCritter.hp = 0;
+              // Brief broadcast so client can show chase impact
+              broadcastJson({ type: MSG.COMBAT_EVENT, kind: 'monster_attack', monsterId: m.id, targetId: nearestCritter.id, x: Math.round(nearestCritter.x*1000)/1000, z: Math.round(nearestCritter.z*1000)/1000, amount: dmg, vsCritter: true });
+            } else {
+              broadcastJson({ type: MSG.COMBAT_EVENT, kind: 'monster_attack', monsterId: m.id, targetId: nearestCritter.id, x: Math.round(nearestCritter.x*1000)/1000, z: Math.round(nearestCritter.z*1000)/1000, amount: dmg, vsCritter: true });
+            }
+          } else if (canEntityMove(m)) {
+            const prevX=m.x, prevZ=m.z;
+            const step = Math.min(dist, tpl.speed * 1.05 * dt);
+            m.x += (dx/dist)*step;
+            m.z += (dz/dist)*step;
+            resolveWorldCollisions(m, tpl.radius, worldData, prevX, prevZ);
+          }
+          continue;
+        }
+      }
+    }
+
+    // ── Active Wild Zones: Road Scout patrol — walks the road between starter camps ──
+    if (tpl.isPatrol) {
+      // Initialize patrol waypoints on first tick
+      if (!m.patrolPoints || m.patrolPoints.length === 0) {
+        // Two-point back-and-forth along the dirt road through this camp's center
+        // Uses world X axis; offset 38 units east/west keeps inside square and on path
+        m.patrolPoints = [
+          { x: m.homeX - 38, z: m.homeZ },
+          { x: m.homeX + 38, z: m.homeZ },
+        ];
+        // If this scout is placed in a north/south road, use Z axis instead
+        // Heuristic: if square paths contain north/south but not east/west dominance
+        // We detect via square def — but fallback to X; scout in sunlit_glade uses X which matches its east/west roads
+        m.patrolIdx = 0;
+      }
+      // If player aggro exists, normal chase logic will handle (below). Otherwise patrol
+      // Check if currently chasing player — if so skip patrol movement (let chase code run)
+      // We determine by looking ahead: if we have a valid player target within aggro, don't patrol
+      let hasPlayerTarget = false;
+      if (players.size>0) {
+        for (const p of players.values()) {
+          if (p.dead) continue;
+          if (isInSafeZone(p.state.x, p.state.z, null, worldData)) continue;
+          if (Math.hypot(m.x - p.state.x, m.z - p.state.z) < tpl.aggroRange) { hasPlayerTarget = true; break; }
+        }
+      }
+      if (!hasPlayerTarget && !m.targetPlayerId) {
+        const pt = m.patrolPoints[m.patrolIdx];
+        const dx = pt.x - m.x;
+        const dz = pt.z - m.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 1.8) {
+          m.patrolIdx = (m.patrolIdx + 1) % m.patrolPoints.length;
+        } else if (canEntityMove(m)) {
+          const prevX=m.x, prevZ=m.z;
+          const pmult = tpl.patrolSpeedMult || 0.6;
+          const step = Math.min(dist, tpl.speed * pmult * dt);
+          m.x += (dx/dist)*step;
+          m.z += (dz/dist)*step;
+          m.yaw = Math.atan2(-dx, -dz);
+          resolveWorldCollisions(m, tpl.radius, worldData, prevX, prevZ);
+        }
+        // Don't run normal idle/wander — keep patrolling
+        // Still tick effects already done, continue to next monster (skip normal aggro scan)
+        // But we allow attack if player comes close mid-patrol — handled on next tick via hasPlayerTarget
+        continue;
+      }
+    }
+
     const distFromCamp = Math.hypot(m.x - m.campX, m.z - m.campZ);
 
     // Check active taunt override first — ignore taunter if they stepped into a safe zone
