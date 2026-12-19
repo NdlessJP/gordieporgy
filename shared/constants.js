@@ -3205,6 +3205,11 @@ export const SCENERY_KINDS = {
   // Fishing interaction spots — flat faint-blue ring, never blocks movement
   fishing_spot: { label: 'Fishing Spot', colliderRadius: 0.0, clearRadius: 1.0, defaultRadius: 1.4 },
 
+  // Starter camp life — low-cost loops (safe inside camp, no extra colliders)
+  anvil: { label: 'Anvil', colliderRadius: 0.48, clearRadius: 1.6 },
+  cooking_pot: { label: 'Cooking Pot', colliderRadius: 0.42, clearRadius: 1.4 },
+  training_dummy: { label: 'Training Dummy', colliderRadius: 0.55, clearRadius: 2.2 },
+
   // Gathering nodes — harvestable trees & mineral veins (shake + respawn)
   oak_tree: { label: 'Oak Tree', colliderRadius: 0.85, clearRadius: 2.4 },
   pine_tree: { label: 'Pine Tree', colliderRadius: 0.85, clearRadius: 2.4 },
@@ -3715,6 +3720,29 @@ export const MONSTER_TYPES = {
       vfxKind: 'shout_ring',
       debuff: { type: 'stun', id: 'quake_stun', label: 'Stunned', duration: 1.5, color: '#ffd166' },
     },
+  },
+
+  // === Training Dummies (stationary, no XP, inside starter camps) ===
+  training_dummy: {
+    id: 'training_dummy',
+    shape: 'dummy',
+    name: 'Training Dummy',
+    level: 1,
+    maxHp: 500,
+    damage: 0,
+    xpReward: 0,
+    goldReward: 0,
+    attackRange: 0,
+    attackCooldown: 999,
+    speed: 0,
+    aggroRange: 0,
+    leashRange: 0,
+    radius: 0.65,
+    height: 1.8,
+    respawnSeconds: 3.0,
+    primaryColor: '#c2a87a',
+    accentColor: '#8b7355',
+    isDummy: true,
   },
 };
 
@@ -6093,6 +6121,10 @@ export const MONSTER_DROP_TABLES = {
       { itemId: 'cragcore_idol', chance: 0.14 },
       { itemId: 'astral_locket', chance: 0.12 },
     ],
+  },
+  training_dummy: {
+    gold: [0, 1],
+    drops: [],
   },
 };
 

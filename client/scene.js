@@ -62,6 +62,19 @@ const GEO = {
   boatBow: new THREE.ConeGeometry(0.55, 0.8, 4),
   barrel: new THREE.CylinderGeometry(0.36, 0.36, 0.9, 8),
   netPlane: new THREE.PlaneGeometry(1.6, 1.0),
+  // Camp life
+  anvilBlock: new THREE.BoxGeometry(0.6, 0.35, 0.38),
+  anvilHorn: new THREE.ConeGeometry(0.14, 0.32, 4),
+  cookingPot: new THREE.CylinderGeometry(0.42, 0.36, 0.5, 10),
+  potTripod: new THREE.CylinderGeometry(0.04, 0.04, 1.2, 4),
+  dummyPost: new THREE.CylinderGeometry(0.07, 0.08, 1.75, 6),
+  dummySack: new THREE.CylinderGeometry(0.28, 0.32, 0.55, 8),
+  dummyHead: new THREE.SphereGeometry(0.22, 8, 6),
+  guardBody: new THREE.BoxGeometry(0.42, 0.62, 0.28),
+  guardHead: new THREE.BoxGeometry(0.32, 0.32, 0.32),
+  guardHelm: new THREE.ConeGeometry(0.18, 0.28, 6),
+  hammerHead: new THREE.BoxGeometry(0.22, 0.14, 0.18),
+  hammerHandle: new THREE.CylinderGeometry(0.04, 0.04, 0.55, 5),
 };
 
 const MAT = {
@@ -155,6 +168,14 @@ const MAT = {
   fishingLine: new THREE.LineBasicMaterial({ color: '#f1f5f9', transparent: true, opacity: 0.9 }),
   fishingFloat: flatMat('#3b82f6', { roughness: 0.4 }),
   fishingRipple: new THREE.MeshBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }),
+  anvilSteel: flatMat('#8a9199', { roughness: 0.42, metalness: 0.6 }),
+  anvilDark: flatMat('#4a4f56', { roughness: 0.55, metalness: 0.35 }),
+  potIron: flatMat('#3a3434', { roughness: 0.5, metalness: 0.5 }),
+  potStew: flatMat('#6b4a2a', { roughness: 0.9 }),
+  dummyCloth: flatMat('#c2a878', { roughness: 0.95 }),
+  dummyStraw: flatMat('#d9c08a', { roughness: 0.98 }),
+  guardTabard: flatMat('#3a5ba8', { roughness: 0.85 }),
+  guardTabardRough: flatMat('#7a2a2a', { roughness: 0.88 }),
 };
 
 function getTeamMat(teamId, cache) {
@@ -1297,6 +1318,78 @@ g.scale.setScalar(scale);
     return g;
   }
 
+  // --- Camp life props ---
+  if (kind === 'anvil') {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.34, 0.65), MAT.woodDark);
+    base.position.y = 0.17;
+    base.castShadow = true;
+    g.add(base);
+    const anvil = new THREE.Mesh(GEO.anvilBlock, MAT.anvilSteel);
+    anvil.position.set(0, 0.52, 0);
+    anvil.castShadow = true;
+    g.add(anvil);
+    const horn = new THREE.Mesh(GEO.anvilHorn, MAT.anvilDark);
+    horn.position.set(0.36, 0.52, 0);
+    horn.rotation.z = Math.PI / 2;
+    g.add(horn);
+    const horn2 = new THREE.Mesh(GEO.anvilHorn, MAT.anvilDark);
+    horn2.position.set(-0.32, 0.52, 0);
+    horn2.rotation.z = -Math.PI / 2;
+    horn2.scale.set(0.85, 0.85, 0.85);
+    g.add(horn2);
+    g.scale.setScalar(scale);
+    return g;
+  }
+  if (kind === 'cooking_pot') {
+    // tripod + pot over small fire stones
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const leg = new THREE.Mesh(GEO.potTripod, MAT.barkDark);
+      leg.position.set(Math.cos(a) * 0.42, 0.6, Math.sin(a) * 0.42);
+      leg.rotation.z = Math.cos(a) * 0.18;
+      leg.rotation.x = Math.sin(a) * 0.18;
+      leg.castShadow = true;
+      g.add(leg);
+    }
+    const pot = new THREE.Mesh(GEO.cookingPot, MAT.potIron);
+    pot.position.y = 0.68;
+    pot.castShadow = true;
+    g.add(pot);
+    const stew = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.08, 8), MAT.potStew);
+    stew.position.y = 0.88;
+    g.add(stew);
+    // small stones ring
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), MAT.rock);
+      st.position.set(Math.cos(a) * 0.58, 0.1, Math.sin(a) * 0.58);
+      st.scale.set(1, 0.6, 0.9);
+      g.add(st);
+    }
+    if (ctx) {
+      if (!ctx.cookingPots) ctx.cookingPots = [];
+      ctx.cookingPots.push({ group: g, phase: item.x * 0.4 + item.z * 0.7 });
+    }
+    g.scale.setScalar(scale);
+    return g;
+  }
+  if (kind === 'training_dummy') {
+    const post = new THREE.Mesh(GEO.dummyPost, MAT.barkDark);
+    post.position.y = 0.88;
+    post.castShadow = true;
+    g.add(post);
+    const sack = new THREE.Mesh(GEO.dummySack, MAT.dummyCloth);
+    sack.position.set(0, 1.22, 0);
+    sack.castShadow = true;
+    g.add(sack);
+    const head = new THREE.Mesh(GEO.dummyHead, MAT.dummyStraw);
+    head.position.set(0, 1.58, 0);
+    head.castShadow = true;
+    g.add(head);
+    g.scale.setScalar(scale);
+    return g;
+  }
+
   return g;
 }
 
@@ -1632,6 +1725,259 @@ export function createGameScene(container) {
   }
   scene.add(squaresRoot);
 
+  // ── Living Starter Camps — low-cost loops (guard patrol, workers, particles, speech, audio) ──
+  const campLifeGroup = new THREE.Group();
+  campLifeGroup.name = 'camp_life';
+  scene.add(campLifeGroup);
+  const campLife = { guards: [], workers: [], emberParticles: [], smokeParticles: [], speechBubbles: [], audioSources: [] };
+
+  function makeSpeechSprite(text) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 128;
+    const ctx2 = canvas.getContext('2d');
+    ctx2.fillStyle = 'rgba(255,255,255,0.92)';
+    // rounded rect
+    const r = 18; const pad = 12;
+    const w = 480, h = 72;
+    ctx2.beginPath();
+    ctx2.moveTo(pad + r, pad);
+    ctx2.lineTo(pad + w - r, pad);
+    ctx2.quadraticCurveTo(pad + w, pad, pad + w, pad + r);
+    ctx2.lineTo(pad + w, pad + h - r);
+    ctx2.quadraticCurveTo(pad + w, pad + h, pad + w - r, pad + h);
+    ctx2.lineTo(pad + r, pad + h);
+    ctx2.quadraticCurveTo(pad, pad + h, pad, pad + h - r);
+    ctx2.lineTo(pad, pad + r);
+    ctx2.quadraticCurveTo(pad, pad, pad + r, pad);
+    ctx2.closePath();
+    ctx2.fill();
+    // tail
+    ctx2.beginPath();
+    ctx2.moveTo(256 - 10, pad + h);
+    ctx2.lineTo(256, pad + h + 14);
+    ctx2.lineTo(256 + 10, pad + h);
+    ctx2.closePath();
+    ctx2.fill();
+    ctx2.fillStyle = '#1f2937';
+    ctx2.font = '700 28px Inter, sans-serif';
+    ctx2.textAlign = 'center';
+    ctx2.textBaseline = 'middle';
+    ctx2.fillText(text, 256, pad + h / 2 + 1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const spr = new THREE.Sprite(mat);
+    spr.scale.set(2.2, 0.55, 1);
+    spr.renderOrder = 12;
+    spr.visible = false;
+    return { sprite: spr, mat, tex, canvas, shownAt: 0 };
+  }
+
+  function createGuardMesh(team) {
+    const g = new THREE.Group();
+    const tabardMat = team === 'duskborn' ? MAT.guardTabardRough : MAT.guardTabard;
+    const body = new THREE.Mesh(GEO.guardBody, tabardMat);
+    body.position.y = 0.62;
+    body.castShadow = true;
+    g.add(body);
+    const head = new THREE.Mesh(GEO.guardHead, flatMat('#e8c9a0'));
+    head.position.y = 1.08;
+    head.castShadow = true;
+    g.add(head);
+    const helm = new THREE.Mesh(GEO.guardHelm, MAT.iron);
+    helm.position.y = 1.32;
+    g.add(helm);
+    const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.06, 6), MAT.iron);
+    shield.position.set(-0.28, 0.62, 0.08);
+    shield.rotation.z = Math.PI / 2;
+    shield.rotation.x = 0.2;
+    g.add(shield);
+    const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.9, 5), MAT.barkDark);
+    spear.position.set(0.28, 0.85, -0.08);
+    g.add(spear);
+    return g;
+  }
+
+  function createWorkerRig(kind, team) {
+    const rig = new THREE.Group();
+    const bodyMat = team === 'duskborn' ? MAT.guardTabardRough : MAT.guardTabard;
+    const body = new THREE.Mesh(GEO.guardBody, bodyMat);
+    body.position.y = 0.62;
+    body.castShadow = true;
+    rig.add(body);
+    const head = new THREE.Mesh(GEO.guardHead, flatMat('#e8c9a0'));
+    head.position.y = 1.08;
+    head.castShadow = true;
+    rig.add(head);
+    // arm pivot for animation
+    const armPivot = new THREE.Group();
+    armPivot.position.set(0.26, 0.78, 0);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.14), flatMat('#e8c9a0'));
+    arm.position.y = -0.18;
+    arm.castShadow = true;
+    armPivot.add(arm);
+    if (kind === 'blacksmith') {
+      const hammer = new THREE.Group();
+      hammer.position.set(0, -0.38, -0.08);
+      const handle = new THREE.Mesh(GEO.hammerHandle, MAT.barkDark);
+      handle.position.y = -0.12;
+      hammer.add(handle);
+      const headM = new THREE.Mesh(GEO.hammerHead, MAT.iron);
+      headM.position.y = 0.18;
+      headM.castShadow = true;
+      hammer.add(headM);
+      armPivot.add(hammer);
+    } else if (kind === 'cook') {
+      const ladle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 5), MAT.barkDark);
+      ladle.position.set(0, -0.32, -0.14);
+      ladle.rotation.x = 0.4;
+      armPivot.add(ladle);
+    } else {
+      // townsfolk wave: empty hand
+    }
+    rig.add(armPivot);
+    rig.userData.armPivot = armPivot;
+    rig.userData.kind = kind;
+    // speech bubble
+    const phrases = kind === 'blacksmith' ? ['Clang! Fine edge!', 'Need repairs?', 'Hot forge today!'] : kind === 'cook' ? ['Stew’s ready!', 'Care for a bite?', 'Stirring… mmm!'] : ['Well met!', 'Nice day!', 'Stay safe out there!'];
+    const bubble = makeSpeechSprite(phrases[Math.floor(Math.random() * phrases.length)]);
+    bubble.sprite.position.set(0, 2.15, 0);
+    rig.add(bubble.sprite);
+    buildCtx.ownedMaterials.push(bodyMat === MAT.guardTabard ? MAT.guardTabard : MAT.guardTabardRough);
+    return { rig, bubble, phrases, nextChat: 4 + Math.random() * 8, phase: Math.random() * Math.PI * 2 };
+  }
+
+  // Starter camp definitions — hard-coded to preserve existing safeZoneRadius/paths
+  const STARTER_CAMPS = [
+    { id: 'meadow_camp', centerX: 0, centerZ: 0, team: 'dawnsworn', campfire: { x: 0, z: -10.5 }, forge: { x: -8.5, z: 9.2 }, pot: { x: 7.8, z: 8.5 } },
+    { id: 'cinder_camp', centerX: 600, centerZ: 600, team: 'duskborn', campfire: { x: 0, z: 10.5 }, forge: { x: 8.5, z: -9.2 }, pot: { x: -7.8, z: -8.5 } },
+  ];
+
+  // Guard waypoint loops around perimeter (square loop, pause to look outward)
+  for (const camp of STARTER_CAMPS) {
+    const r = 18.5;
+    const waypoints = [
+      { x: camp.centerX - r, z: camp.centerZ - r, yawOut: -Math.PI * 0.75 },
+      { x: camp.centerX + r, z: camp.centerZ - r, yawOut: Math.PI * 0.75 },
+      { x: camp.centerX + r, z: camp.centerZ + r, yawOut: Math.PI * 0.25 },
+      { x: camp.centerX - r, z: camp.centerZ + r, yawOut: -Math.PI * 0.25 },
+    ];
+    for (let gi = 0; gi < 2; gi++) {
+      const guardMesh = createGuardMesh(camp.team);
+      const startIdx = gi === 0 ? 0 : 2;
+      const wp = waypoints[startIdx];
+      guardMesh.position.set(wp.x, getGroundHeight(wp.x, wp.z) + 0.02, wp.z);
+      guardMesh.rotation.y = wp.yawOut;
+      campLifeGroup.add(guardMesh);
+      campLife.guards.push({
+        mesh: guardMesh,
+        waypoints,
+        cur: startIdx,
+        t: gi === 0 ? 0 : 0.5, // offset second guard half loop
+        pause: 0,
+        speed: 2.2 + gi * 0.25,
+      });
+    }
+  }
+
+  // Workers at anvil / pot / near banner
+  for (const camp of STARTER_CAMPS) {
+    const team = camp.team;
+    const addWorker = (kind, localX, localZ, yaw) => {
+      const wx = camp.centerX + localX, wz = camp.centerZ + localZ;
+      const w = createWorkerRig(kind, team);
+      w.rig.position.set(wx, getGroundHeight(wx, wz) + 0.02, wz);
+      w.rig.rotation.y = yaw;
+      campLifeGroup.add(w.rig);
+      w.worldX = wx; w.worldZ = wz;
+      campLife.workers.push(w);
+    };
+    // Blacksmith at first anvil
+    addWorker('blacksmith', camp.forge.x + 0.7, camp.forge.z + 0.4, Math.PI - 0.6);
+    // Cook at pot
+    addWorker('cook', camp.pot.x + 0.6, camp.pot.z, -0.8);
+    // Townsfolk near campfire edge
+    addWorker('townsfolk', camp.campfire.x + (team === 'dawnsworn' ? 3.5 : -3.5), camp.campfire.z + 1.8, team === 'dawnsworn' ? 0.5 : -2.6);
+  }
+
+  // Ember particles: small glowing spheres rising from campfires
+  function createEmberSystem(camp, count = 10) {
+    const group = new THREE.Group();
+    for (let i = 0; i < count; i++) {
+      const ember = new THREE.Mesh(new THREE.SphereGeometry(0.06 + Math.random() * 0.07, 4, 4), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? '#ffae42' : '#ff5b1f', transparent: true, opacity: 0 }));
+      ember.userData = { phase: Math.random() * 6.28, speed: 0.9 + Math.random() * 0.9, driftX: (Math.random() - 0.5) * 0.6, driftZ: (Math.random() - 0.5) * 0.6, life: Math.random(), baseX: camp.centerX + camp.campfire.x, baseZ: camp.centerZ + camp.campfire.z };
+      ember.position.set(ember.userData.baseX, getGroundHeight(ember.userData.baseX, ember.userData.baseZ) + 0.35 + Math.random() * 0.4, ember.userData.baseZ);
+      group.add(ember);
+      campLife.emberParticles.push(ember);
+    }
+    campLifeGroup.add(group);
+  }
+  // Smoke particles: grey rising puffs from forge/anvil chimney
+  function createSmokeSystem(camp, count = 7) {
+    const group = new THREE.Group();
+    for (let i = 0; i < count; i++) {
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14 + Math.random() * 0.12, 0), new THREE.MeshStandardMaterial({ color: camp.team === 'duskborn' ? '#7a7a7e' : '#c8c8c8', transparent: true, opacity: 0, flatShading: true }));
+      puff.userData = { phase: Math.random() * 6.28, speed: 0.5 + Math.random() * 0.5, life: Math.random(), baseX: camp.centerX + camp.forge.x, baseZ: camp.centerZ + camp.forge.z };
+      puff.position.set(puff.userData.baseX, getGroundHeight(puff.userData.baseX, puff.userData.baseZ) + 0.9 + Math.random() * 0.6, puff.userData.baseZ);
+      group.add(puff);
+      campLife.smokeParticles.push(puff);
+    }
+    campLifeGroup.add(group);
+  }
+  for (const camp of STARTER_CAMPS) {
+    createEmberSystem(camp, 10);
+    createSmokeSystem(camp, 6);
+  }
+
+  // Ambient localized audio — WebAudio procedural loops with distance fade
+  let audioListener = null;
+  let audioCtxRef = null;
+  try {
+    audioListener = new THREE.AudioListener();
+    camera.add(audioListener);
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) audioCtxRef = new AudioCtx();
+  } catch (e) {}
+  if (audioListener && audioCtxRef) {
+    for (const camp of STARTER_CAMPS) {
+      // Campfire crackle source at campfire
+      const crackleGain = audioCtxRef.createGain();
+      crackleGain.gain.value = 0;
+      crackleGain.connect(audioCtxRef.destination);
+      // Forge clank source at anvil
+      const forgeGain = audioCtxRef.createGain();
+      forgeGain.gain.value = 0;
+      forgeGain.connect(audioCtxRef.destination);
+      campLife.audioSources.push({
+        kind: 'crackle',
+        worldX: camp.centerX + camp.campfire.x,
+        worldZ: camp.centerZ + camp.campfire.z,
+        gain: crackleGain,
+        nextTick: 0,
+        interval: 0.9 + Math.random() * 0.8,
+      });
+      campLife.audioSources.push({
+        kind: 'forge',
+        worldX: camp.centerX + camp.forge.x,
+        worldZ: camp.centerZ + camp.forge.z,
+        gain: forgeGain,
+        nextTick: 1.5 + Math.random(),
+        interval: 2.8 + Math.random() * 1.2,
+      });
+    }
+    // Resume on first interaction
+    const resumeAudio = () => {
+      if (audioCtxRef && audioCtxRef.state === 'suspended') audioCtxRef.resume();
+      window.removeEventListener('click', resumeAudio);
+      window.removeEventListener('keydown', resumeAudio);
+    };
+    window.addEventListener('click', resumeAudio);
+    window.addEventListener('keydown', resumeAudio);
+    // Expose for tests/debug
+    buildCtx.campLifeAudioCtx = audioCtxRef;
+  }
+
   // Soft low-poly drifting sky clouds spanning the active world bounding box
   const cloudsGroup = new THREE.Group();
   const cloudMat = new THREE.MeshStandardMaterial({
@@ -1772,6 +2118,207 @@ export function createGameScene(container) {
     if (targetRing.visible) {
       targetRing.rotation.z = timeSec * 1.1;
       targetRingMat.opacity = 0.68 + Math.sin(timeSec * 5.0) * 0.18;
+    }
+
+    // ── Camp life tick ──
+    // Guards patrol perimeter waypoints, pause to look outward
+    for (const g of campLife.guards) {
+      if (g.pause > 0) {
+        g.pause = Math.max(0, g.pause - dt);
+        if (g.pause <= 0) {
+          g.cur = (g.cur + 1) % g.waypoints.length;
+        }
+        continue;
+      }
+      const wp = g.waypoints[(g.cur + 1) % g.waypoints.length];
+      const dx = wp.x - g.mesh.position.x;
+      const dz = wp.z - g.mesh.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.45) {
+        // arrived — face outward, pause
+        g.mesh.rotation.y = wp.yawOut;
+        g.pause = 1.4 + (g.cur % 2) * 0.7;
+      } else {
+        const ang = Math.atan2(-dx, -dz);
+        // smooth yaw lerp
+        let dYaw = ang - g.mesh.rotation.y;
+        while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+        while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+        g.mesh.rotation.y += dYaw * Math.min(1, 5 * dt);
+        const step = Math.min(dist, g.speed * dt);
+        const nx = g.mesh.position.x + (dx / dist) * step;
+        const nz = g.mesh.position.z + (dz / dist) * step;
+        g.mesh.position.set(nx, getGroundHeight(nx, nz) + 0.02, nz);
+      }
+    }
+    // Workers: hammer/stir/wave idle loops + occasional speech
+    for (const w of campLife.workers) {
+      const t = timeSec + w.phase;
+      if (w.rig.userData.kind === 'blacksmith') {
+        // hammer swing
+        const swing = Math.max(0, Math.sin(t * 4.2)) * 0.95;
+        w.rig.userData.armPivot.rotation.x = -swing * 1.1;
+        w.rig.userData.armPivot.rotation.z = swing * 0.4;
+      } else if (w.rig.userData.kind === 'cook') {
+        // stir
+        w.rig.userData.armPivot.rotation.y = Math.sin(t * 2.1) * 0.5;
+        w.rig.userData.armPivot.rotation.x = Math.sin(t * 2.1 + 1) * 0.3;
+      } else {
+        // townsfolk idle sway + occasional wave
+        w.rig.rotation.z = Math.sin(t * 0.9) * 0.04;
+        const wave = Math.max(0, Math.sin(t * 1.4 - 1.5));
+        w.rig.userData.armPivot.rotation.z = -wave * 0.9;
+        w.rig.userData.armPivot.rotation.x = wave * 0.6;
+      }
+      // speech bubble: show 3s every 12-20s if player near
+      w.nextChat -= dt;
+      if (w.nextChat <= 0) {
+        const near = Math.hypot(w.worldX - focusX, w.worldZ - focusZ) < 38;
+        if (near && !w.bubble.sprite.visible) {
+          // pick random phrase
+          const text = w.phrases[Math.floor(Math.random() * w.phrases.length)];
+          const ctx2 = w.bubble.canvas.getContext('2d');
+          ctx2.clearRect(0, 0, 512, 128);
+          // redraw bubble bg
+          ctx2.fillStyle = 'rgba(255,255,255,0.92)';
+          const r2 = 18, pad2 = 12, bw = 480, bh = 72;
+          ctx2.beginPath();
+          ctx2.moveTo(pad2 + r2, pad2);
+          ctx2.lineTo(pad2 + bw - r2, pad2);
+          ctx2.quadraticCurveTo(pad2 + bw, pad2, pad2 + bw, pad2 + r2);
+          ctx2.lineTo(pad2 + bw, pad2 + bh - r2);
+          ctx2.quadraticCurveTo(pad2 + bw, pad2 + bh, pad2 + bw - r2, pad2 + bh);
+          ctx2.lineTo(pad2 + r2, pad2 + bh);
+          ctx2.quadraticCurveTo(pad2, pad2 + bh, pad2, pad2 + bh - r2);
+          ctx2.lineTo(pad2, pad2 + r2);
+          ctx2.quadraticCurveTo(pad2, pad2, pad2 + r2, pad2);
+          ctx2.closePath();
+          ctx2.fill();
+          ctx2.beginPath();
+          ctx2.moveTo(256 - 10, pad2 + bh);
+          ctx2.lineTo(256, pad2 + bh + 14);
+          ctx2.lineTo(256 + 10, pad2 + bh);
+          ctx2.closePath();
+          ctx2.fill();
+          ctx2.fillStyle = '#1f2937';
+          ctx2.font = '700 28px Inter, sans-serif';
+          ctx2.textAlign = 'center';
+          ctx2.textBaseline = 'middle';
+          ctx2.fillText(text, 256, pad2 + bh / 2 + 1);
+          w.bubble.tex.needsUpdate = true;
+          w.bubble.sprite.visible = true;
+          w.bubble.shownAt = timeSec;
+        }
+        w.nextChat = 10 + Math.random() * 12;
+      }
+      if (w.bubble.sprite.visible && timeSec - w.bubble.shownAt > 3.2) {
+        w.bubble.sprite.visible = false;
+      }
+      // billboard speech to camera
+      if (w.bubble.sprite.visible) {
+        // keep facing roughly camera — sprites already billboard but offset stays readable
+      }
+      // stew pot gentle bubble
+      if (w.rig.userData.kind === 'cook' && w.rig.parent) {
+        // nudge pot contents slightly (cooking pot group is separate scenery, but worker near it is enough cue)
+      }
+    }
+    // Cooking pot steam
+    if (buildCtx.cookingPots) {
+      for (const cp of buildCtx.cookingPots) {
+        // tiny bob to suggest simmer
+        cp.group.position.y = getGroundHeight(cp.group.position.x, cp.group.position.z) + Math.sin(timeSec * 2.0 + cp.phase) * 0.04;
+      }
+    }
+    // Ember particles — rise and fade, recycle
+    for (const e of campLife.emberParticles) {
+      e.userData.life += dt * e.userData.speed * 0.65;
+      if (e.userData.life >= 1) {
+        e.userData.life = 0;
+        e.userData.driftX = (Math.random() - 0.5) * 0.7;
+        e.userData.driftZ = (Math.random() - 0.5) * 0.7;
+        const gx = e.userData.baseX + e.userData.driftX * 0.3;
+        const gz = e.userData.baseZ + e.userData.driftZ * 0.3;
+        e.position.set(gx, getGroundHeight(gx, gz) + 0.35, gz);
+      }
+      const t2 = e.userData.life;
+      e.position.y += dt * 1.55 * e.userData.speed;
+      e.position.x += e.userData.driftX * dt * 0.35;
+      e.position.z += e.userData.driftZ * dt * 0.35;
+      e.material.opacity = Math.sin(t2 * Math.PI) * 0.85;
+      const s2 = 0.7 + Math.sin(t2 * 6.28) * 0.25;
+      e.scale.setScalar(s2);
+    }
+    // Smoke puffs
+    for (const p of campLife.smokeParticles) {
+      p.userData.life += dt * p.userData.speed * 0.38;
+      if (p.userData.life >= 1) {
+        p.userData.life = 0;
+        const gx = p.userData.baseX + (Math.random() - 0.5) * 0.7;
+        const gz = p.userData.baseZ + (Math.random() - 0.5) * 0.7;
+        p.position.set(gx, getGroundHeight(gx, gz) + 0.9, gz);
+        p.scale.setScalar(1);
+      }
+      p.position.y += dt * 0.95 * p.userData.speed;
+      p.position.x += Math.sin(timeSec * 0.7 + p.userData.phase) * dt * 0.25;
+      const t2 = p.userData.life;
+      p.material.opacity = Math.sin(t2 * Math.PI) * 0.42;
+      p.scale.setScalar(1 + t2 * 1.2);
+    }
+    // Localized ambient audio — distance fade + occasional triggers
+    if (audioCtxRef && campLife.audioSources.length > 0) {
+      for (const src of campLife.audioSources) {
+        const dist = Math.hypot(src.worldX - focusX, src.worldZ - focusZ);
+        const audible = dist < 42;
+        // distance-scaled gain target (0 at 42u, ~0.5 at campfire)
+        const targetGain = audible ? Math.max(0, (1 - dist / 42) * 0.22) : 0;
+        // smooth
+        const cur = src.gain.gain.value;
+        src.gain.gain.value = cur + (targetGain * 0.18 - cur) * Math.min(1, dt * 6);
+        src.nextTick -= dt;
+        if (audible && src.nextTick <= 0 && audioCtxRef.state === 'running') {
+          // fire a short burst: filtered noise for crackle, sine blip for forge
+          try {
+            const osc = audioCtxRef.createOscillator();
+            const g2 = audioCtxRef.createGain();
+            const filt = audioCtxRef.createBiquadFilter();
+            if (src.kind === 'crackle') {
+              // crackle: high bandpass noise via short osc burst
+              osc.type = 'triangle';
+              osc.frequency.value = 1800 + Math.random() * 900;
+              filt.type = 'bandpass';
+              filt.frequency.value = 2200;
+              filt.Q.value = 1.2;
+              osc.connect(filt);
+              filt.connect(g2);
+              g2.connect(src.gain);
+              const v = 0.65 * (1 - dist / 42);
+              g2.gain.value = 0;
+              g2.gain.setValueAtTime(0, audioCtxRef.currentTime);
+              g2.gain.linearRampToValueAtTime(v, audioCtxRef.currentTime + 0.02);
+              g2.gain.exponentialRampToValueAtTime(0.001, audioCtxRef.currentTime + 0.22);
+              osc.start();
+              osc.stop(audioCtxRef.currentTime + 0.25);
+              src.nextTick = 0.7 + Math.random() * 1.1;
+            } else {
+              osc.type = 'sine';
+              osc.frequency.value = 520 + Math.random() * 180;
+              osc.connect(g2);
+              g2.connect(src.gain);
+              const v2 = 0.55 * (1 - dist / 42);
+              g2.gain.value = 0;
+              g2.gain.setValueAtTime(0, audioCtxRef.currentTime);
+              g2.gain.linearRampToValueAtTime(v2, audioCtxRef.currentTime + 0.015);
+              g2.gain.exponentialRampToValueAtTime(0.001, audioCtxRef.currentTime + 0.35);
+              osc.start();
+              osc.stop(audioCtxRef.currentTime + 0.4);
+              src.nextTick = src.interval;
+            }
+            // cleanup after
+            setTimeout(() => { try { osc.disconnect(); g2.disconnect(); filt.disconnect(); } catch (e2) {} }, 600);
+          } catch (e3) {}
+        }
+      }
     }
 
     // Recenter sun shadow frustum snapped to texels to avoid shadow shimmer across squares

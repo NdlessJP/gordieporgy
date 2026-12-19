@@ -69,6 +69,11 @@ export default {
       { kind: 'ember_pit', x: -24, z: 56, radius: 4.8 },
       { kind: 'ember_pit', x: 26, z: -58, radius: 5.2 },
 
+      // Starter camp life — forge & kitchen (mirror)
+      { kind: 'anvil', x: 8.5, z: -9.2, rot: -2.55, style: 'rough' },
+      { kind: 'cooking_pot', x: -7.8, z: -8.5, rot: 2.75, style: 'rough' },
+      { kind: 'anvil', x: -10.5, z: 6.2, rot: 2.35, style: 'rough' },
+
       // --- POI 1: Ashen Mire (north-east, fishing + gathering — mirrors Lilypond) ---
       { kind: 'murky_pool', x: 62, z: 62, radius: 10 },
       { kind: 'dock', x: 62, z: 52, rot: -2.9 },
@@ -136,5 +141,6 @@ export default {
     { id: 'cinder_slimes', type: 'cinder_slime', count: 3, x: 38, z: 32, spread: 22 },
     { id: 'cinder_beetles', type: 'slag_beetle', count: 3, x: -40, z: 34, spread: 22 },
     { id: 'cinder_crawlers', type: 'ash_crawler', count: 3, x: -36, z: -38, spread: 26 },
+    { id: 'cinder_dummies', type: 'training_dummy', count: 2, x: -10.5, z: -11.5, spread: 5.5 },
   ],
 };

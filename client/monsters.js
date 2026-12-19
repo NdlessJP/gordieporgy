@@ -140,6 +140,34 @@ function buildMonsterGeometry(tpl) {
   let spinner = null;
   let tagHeight = tpl.height + 0.55;
 
+  if (shape === 'dummy') {
+    // Straw training dummy: wooden post, burlap sack body, straw hat
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.85, 6), flatMat('#6b4423'));
+    post.position.y = 0.92;
+    post.castShadow = true;
+    body.add(post);
+    const cross = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.08), flatMat('#7a5333'));
+    cross.position.set(0, 1.35, 0);
+    cross.castShadow = true;
+    body.add(cross);
+    const sack = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.75, 8), mainMat);
+    sack.position.set(0, 1.25, 0);
+    sack.castShadow = true;
+    body.add(sack);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), flatMat('#d8c9a8'));
+    head.position.set(0, 1.72, 0);
+    head.scale.set(1, 0.85, 0.85);
+    body.add(head);
+    const face = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.04), flatMat('#3a2a15'));
+    face.position.set(0, 1.7, -0.24);
+    body.add(face);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.2, 8), flatMat('#8a7a5a'));
+    base.position.y = 0.1;
+    body.add(base);
+    tagHeight = 2.35;
+    return { body, shape, legs, spinner, tagHeight, uniformScale: 1, ownedMaterials };
+  }
+
   if (shape === 'slime') {
     const core = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 0), mainMat);
     core.scale.set(1.12, 0.78, 1.08);

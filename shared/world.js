@@ -320,11 +320,15 @@ export function validateSquares(squareDefs = MAP_SQUARES) {
           sq.spawnPoint &&
           Number.isFinite(sq.safeZoneRadius)
         ) {
-          const distFromSpawn = Math.hypot(g.x - sq.spawnPoint.x, g.z - sq.spawnPoint.z);
-          if (distFromSpawn - spread <= sq.safeZoneRadius) {
-            errors.push(
-              `${tag}: monsterGroups[${idx}] (${g.type}) overlaps the camp safe zone (dist ${distFromSpawn.toFixed(1)} <= safeZoneRadius ${sq.safeZoneRadius} + spread ${spread}).`,
-            );
+          const tpl = MONSTER_TYPES[g.type];
+          const isDummy = Boolean(tpl && tpl.isDummy);
+          if (!isDummy) {
+            const distFromSpawn = Math.hypot(g.x - sq.spawnPoint.x, g.z - sq.spawnPoint.z);
+            if (distFromSpawn - spread <= sq.safeZoneRadius) {
+              errors.push(
+                `${tag}: monsterGroups[${idx}] (${g.type}) overlaps the camp safe zone (dist ${distFromSpawn.toFixed(1)} <= safeZoneRadius ${sq.safeZoneRadius} + spread ${spread}).`,
+              );
+            }
           }
         }
         }
@@ -458,8 +462,11 @@ function compileSquare(def) {
   const monsterGroups = [];
   if (Array.isArray(def.monsterGroups)) {
     for (const g of def.monsterGroups) {
+      const tpl = MONSTER_TYPES[g.type];
+      const isDummy = Boolean(tpl && tpl.isDummy);
       const clearR = (g.spread || 0) + 6.5;
-      reservedCircles.push({ x: g.x, z: g.z, r: clearR, softOnly: true });
+      // Dummies live inside camp — don't reserve scatter (allow lived-in clutter) but keep colliders
+      if (!isDummy) reservedCircles.push({ x: g.x, z: g.z, r: clearR, softOnly: true });
       monsterGroups.push({
         id: g.id || `${def.id}_${g.type}_${monsterGroups.length}`,
         squareId: def.id,

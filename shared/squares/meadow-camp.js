@@ -68,6 +68,11 @@ export default {
       { kind: 'hay_bale', x: -9.2, z: 14.2, rot: 0.35, scale: 0.95 },
       { kind: 'wood_stack', x: -14.5, z: 12.5, rot: 0.7, scale: 0.9 },
 
+      // Starter camp life — forge & kitchen
+      { kind: 'anvil', x: -8.5, z: 9.2, rot: 0.6, style: 'tidy' },
+      { kind: 'cooking_pot', x: 7.8, z: 8.5, rot: -0.4, style: 'tidy' },
+      { kind: 'anvil', x: 10.5, z: -6.2, rot: -0.8, style: 'tidy' },
+
       // --- POI 1: Lilypond Hollow (south-west, fishing + gathering) ---
       { kind: 'pond', x: -62, z: -62, radius: 10 },
       { kind: 'dock', x: -62, z: -52, rot: 0.1 },
@@ -140,5 +145,7 @@ export default {
     { id: 'meadow_slimes', type: 'meadow_slime', count: 3, x: -38, z: -32, spread: 22 },
     { id: 'meadow_beetles', type: 'thorn_beetle', count: 3, x: 40, z: -34, spread: 22 },
     { id: 'meadow_crawlers', type: 'fern_crawler', count: 3, x: 36, z: 38, spread: 26 },
+    // Training dummies — inside safe zone near the camp plaza, attackable but grant no rewards
+    { id: 'meadow_dummies', type: 'training_dummy', count: 2, x: 10.5, z: 11.5, spread: 5.5 },
   ],
 };

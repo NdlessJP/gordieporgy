@@ -360,9 +360,18 @@ function initMonsters() {
         effects: [],
       };
       resolveWorldCollisions(rec, tpl.radius, worldData, group.worldX, group.worldZ);
-      pushOutOfSafeZones(rec, tpl.radius, worldData);
+      if (!tpl.isDummy) pushOutOfSafeZones(rec, tpl.radius, worldData);
       rec.homeX = rec.x;
       rec.homeZ = rec.z;
+      // Dummies face outward from camp center for readability
+      if (tpl.isDummy) {
+        const camp = worldData.byId.get(group.squareId);
+        if (camp && camp.safeZone) {
+          const dx = rec.x - camp.safeZone.worldX;
+          const dz = rec.z - camp.safeZone.worldZ;
+          if (Math.hypot(dx, dz) > 0.1) rec.yaw = Math.atan2(-dx, -dz) + Math.PI;
+        }
+      }
       monsters.set(id, rec);
     }
   }
@@ -1136,6 +1145,12 @@ function tickMonsters(dt, now, effCtx) {
         m.damagedBy.clear();
         clearAllEffects(m);
       }
+      continue;
+    }
+
+    // Training dummies: static, no AI, no aggro, never move
+    if (tpl.isDummy) {
+      tickEntityEffects(m, dt, effCtx);
       continue;
     }
 
