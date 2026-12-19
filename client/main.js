@@ -95,6 +95,7 @@ import {
 import { createCharacterPreview } from './preview.js';
 import { createWorldMapController } from './worldmap.js';
 import { ABILITY_ACTION_IDS, RACIAL_ACTION_ID, createInputController } from './input.js';
+import { ABILITY_ICON_PATHS, renderAbilityIconSvg } from '../shared/ability-icons.js';
 import { createNetworkClient } from './network.js';
 import { createFishingSystem } from './fishing.js';
 import { createGatheringSystem } from './gathering.js';
@@ -1289,33 +1290,47 @@ function renderClassPicker() {
   classDesc.textContent = activeCls.description;
 
   classAbilitiesList.innerHTML = '';
+  // Single horizontal row of crisp square icon buttons (class-colored border + rich tooltip)
+  classAbilitiesList.style.setProperty('--ab-accent', activeCls.accent || '#e7c26d');
   activeCls.abilities.forEach((abId, idx) => {
     const ab = ABILITIES[abId];
     if (!ab) return;
     const actionId = ABILITY_ACTION_IDS[idx];
     const li = document.createElement('li');
+    li.className = 'ab-slot';
     const keyLabel = actionId ? input.getKeyLabel(actionId, { short: true }) : String(idx + 1);
-    // Icon square: first letters + class accent
+    // Square icon button with class-colored border + ability color wash
     const icon = document.createElement('div');
     icon.className = 'ab-icon';
     icon.style.setProperty('--ab-accent', activeCls.accent || '#e7c26d');
-    icon.textContent = ab.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
-    icon.setAttribute('aria-hidden', 'true');
+    icon.style.setProperty('--ability-color', ab.color || activeCls.accent || '#e7c26d');
+    const glyph = ABILITY_ICON_PATHS[abId] || ab.icon || '';
+    icon.innerHTML = `<svg class="ability-glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${glyph}</svg>`;
+    icon.setAttribute('aria-label', ab.name);
     li.appendChild(icon);
     const key = document.createElement('span');
     key.className = 'ab-key';
     key.dataset.abilitySlot = String(idx);
     key.textContent = keyLabel;
     li.appendChild(key);
-    const nameShort = document.createElement('span');
-    nameShort.className = 'ab-name';
-    nameShort.textContent = ab.name;
-    li.appendChild(nameShort);
-    // Tooltip
+    // Rich hover tooltip: name + slotTag + manaCost/resourceGain + description
     const tip = document.createElement('div');
     tip.className = 'ab-tooltip';
     const tagStr = ab.slotTag ? ` · ${ab.slotTag}` : '';
-    tip.innerHTML = `<strong>${ab.name}<em> [${keyLabel}]${tagStr}</em></strong>${ab.description}`;
+    const costStr = ab.manaCost > 0 ? `${ab.manaCost} ${getResourceSpec(activeCls.id).short} cost` : ab.resourceGain > 0 ? `+${ab.resourceGain} ${getResourceSpec(activeCls.id).short}` : 'No cost';
+    const resSpecTmp = getResourceSpec(activeCls.id);
+    const gainTag = ab.resourceGain > 0 ? `+${ab.resourceGain} ${resSpecTmp.short}` : ab.manaCost > 0 ? `${ab.manaCost} ${resSpecTmp.short}` : 'Free';
+    // Title line
+    const tTitle = document.createElement('div');
+    tTitle.className = 'ab-tooltip-title';
+    tTitle.innerHTML = `${ab.name}<em> [${keyLabel}]${tagStr}</em>`;
+    const tMeta = document.createElement('div');
+    tMeta.className = 'ab-tooltip-meta';
+    tMeta.textContent = `${ab.slotTag || 'Ability'} · ${costStr} · ${ab.cooldown}s CD`;
+    const tDesc = document.createElement('div');
+    tDesc.className = 'ab-tooltip-desc';
+    tDesc.textContent = ab.description;
+    tip.append(tTitle, tMeta, tDesc);
     li.appendChild(tip);
     classAbilitiesList.appendChild(li);
   });
@@ -2593,6 +2608,13 @@ function buildAbilityBar(classId, raceId) {
     top.appendChild(keyEl);
     top.appendChild(manaEl);
 
+    // Crisp centered ability icon (shared inline SVG) with class-colored wash
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'slot-icon';
+    iconWrap.style.setProperty('--ability-color', ab.color || cls.accent);
+    const glyphInner = ABILITY_ICON_PATHS[ab.id] || ab.icon || '';
+    iconWrap.innerHTML = `<svg class="ability-glyph" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">${glyphInner}</svg>`;
+
     const nameEl = document.createElement('span');
     nameEl.className = 'slot-name';
     nameEl.textContent = ab.name;
@@ -2639,7 +2661,7 @@ function buildAbilityBar(classId, raceId) {
     tipDesc.textContent = ab.description;
     tip.append(tipTitle, tipMeta, tipDesc);
 
-    btn.append(top, nameEl, subEl, gcdVeil, cdVeil, tip);
+    btn.append(top, iconWrap, nameEl, subEl, gcdVeil, cdVeil, tip);
     abilityBar.appendChild(btn);
 
     abilitySlotRefs.push({

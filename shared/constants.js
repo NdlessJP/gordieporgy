@@ -5,6 +5,8 @@
  * monster templates, customization palettes, and shared validators.
  */
 
+import { ABILITY_ICON_PATHS } from './ability-icons.js';
+
 export const TICK_RATE = 20; // Authoritative server ticks per second
 export const TICK_DT = 1 / TICK_RATE; // 0.05 seconds per server tick
 export const TICK_MS = 1000 / TICK_RATE; // 50 ms per server tick
@@ -3143,6 +3145,11 @@ export const ABILITIES = {
     ],
   },
 };
+
+// Decorate every ability (class + racial) with crisp inline SVG glyph from shared source
+for (const _k in ABILITIES) {
+  if (Object.hasOwn(ABILITIES, _k) && ABILITY_ICON_PATHS[_k]) ABILITIES[_k].icon = ABILITY_ICON_PATHS[_k];
+}
 
 export const RACIAL_ABILITY_IDS = RACE_IDS.map((id) => RACES[id].racialAbilityId);
 
