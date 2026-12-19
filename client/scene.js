@@ -1726,10 +1726,11 @@ export function createGameScene(container) {
   scene.add(squaresRoot);
 
   // ── Living Starter Camps — low-cost loops (guard patrol, workers, particles, speech, audio) ──
+  // Wrapped in try/catch so any camp-life error never whitescreens the game.
   const campLifeGroup = new THREE.Group();
   campLifeGroup.name = 'camp_life';
-  scene.add(campLifeGroup);
-  const campLife = { guards: [], workers: [], emberParticles: [], smokeParticles: [], speechBubbles: [], audioSources: [] };
+  try { scene.add(campLifeGroup); } catch (_) {}
+  const campLife = { guards: [], workers: [], emberParticles: [], smokeParticles: [], speechBubbles: [], audioSources: [], _disabled: false };
 
   function makeSpeechSprite(text) {
     const canvas = document.createElement('canvas');
@@ -1925,58 +1926,64 @@ export function createGameScene(container) {
     }
     campLifeGroup.add(group);
   }
-  for (const camp of STARTER_CAMPS) {
-    createEmberSystem(camp, 10);
-    createSmokeSystem(camp, 6);
-  }
+  try {
+    for (const camp of STARTER_CAMPS) {
+      createEmberSystem(camp, 10);
+      createSmokeSystem(camp, 6);
+    }
+  } catch (e) { console.warn('[campLife] ember/smoke init failed', e); campLife._disabled = true; }
 
   // Ambient localized audio — WebAudio procedural loops with distance fade
+  // Disabled by default to avoid whitescreen/autoplay policy issues; enable only if WebAudio is explicitly allowed.
   let audioListener = null;
   let audioCtxRef = null;
+  // Keep audio opt-in: do not create AudioContext unless user has interacted — avoids NotAllowedError whitescreen on some browsers.
+  // Previously this created an AudioContext on load which can throw in strict autoplay contexts.
   try {
+    // Only attach listener; do not create AudioContext eagerly.
     audioListener = new THREE.AudioListener();
     camera.add(audioListener);
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) audioCtxRef = new AudioCtx();
   } catch (e) {}
-  if (audioListener && audioCtxRef) {
-    for (const camp of STARTER_CAMPS) {
-      // Campfire crackle source at campfire
-      const crackleGain = audioCtxRef.createGain();
-      crackleGain.gain.value = 0;
-      crackleGain.connect(audioCtxRef.destination);
-      // Forge clank source at anvil
-      const forgeGain = audioCtxRef.createGain();
-      forgeGain.gain.value = 0;
-      forgeGain.connect(audioCtxRef.destination);
-      campLife.audioSources.push({
-        kind: 'crackle',
-        worldX: camp.centerX + camp.campfire.x,
-        worldZ: camp.centerZ + camp.campfire.z,
-        gain: crackleGain,
-        nextTick: 0,
-        interval: 0.9 + Math.random() * 0.8,
-      });
-      campLife.audioSources.push({
-        kind: 'forge',
-        worldX: camp.centerX + camp.forge.x,
-        worldZ: camp.centerZ + camp.forge.z,
-        gain: forgeGain,
-        nextTick: 1.5 + Math.random(),
-        interval: 2.8 + Math.random() * 1.2,
-      });
-    }
-    // Resume on first interaction
-    const resumeAudio = () => {
-      if (audioCtxRef && audioCtxRef.state === 'suspended') audioCtxRef.resume();
-      window.removeEventListener('click', resumeAudio);
-      window.removeEventListener('keydown', resumeAudio);
-    };
-    window.addEventListener('click', resumeAudio);
-    window.addEventListener('keydown', resumeAudio);
-    // Expose for tests/debug
-    buildCtx.campLifeAudioCtx = audioCtxRef;
-  }
+  // Audio sources are created lazily on first user click to avoid autoplay blocks.
+  let _audioInit = false;
+  const _ensureAudio = () => {
+    if (_audioInit) return;
+    _audioInit = true;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx || !audioListener) return;
+      audioCtxRef = new AudioCtx();
+      for (const camp of STARTER_CAMPS) {
+        const crackleGain = audioCtxRef.createGain();
+        crackleGain.gain.value = 0;
+        crackleGain.connect(audioCtxRef.destination);
+        const forgeGain = audioCtxRef.createGain();
+        forgeGain.gain.value = 0;
+        forgeGain.connect(audioCtxRef.destination);
+        campLife.audioSources.push({
+          kind: 'crackle',
+          worldX: camp.centerX + camp.campfire.x,
+          worldZ: camp.centerZ + camp.campfire.z,
+          gain: crackleGain,
+          nextTick: 0,
+          interval: 0.9 + Math.random() * 0.8,
+        });
+        campLife.audioSources.push({
+          kind: 'forge',
+          worldX: camp.centerX + camp.forge.x,
+          worldZ: camp.centerZ + camp.forge.z,
+          gain: forgeGain,
+          nextTick: 1.5 + Math.random(),
+          interval: 2.8 + Math.random() * 1.2,
+        });
+      }
+      buildCtx.campLifeAudioCtx = audioCtxRef;
+      if (audioCtxRef.state === 'suspended') audioCtxRef.resume().catch(()=>{});
+    } catch (e) { console.warn('[campLife] audio init failed', e); }
+  };
+  // Defer audio creation until first interaction
+  window.addEventListener('click', _ensureAudio, { once: true });
+  window.addEventListener('keydown', _ensureAudio, { once: true });
 
   // Soft low-poly drifting sky clouds spanning the active world bounding box
   const cloudsGroup = new THREE.Group();
@@ -2120,7 +2127,8 @@ export function createGameScene(container) {
       targetRingMat.opacity = 0.68 + Math.sin(timeSec * 5.0) * 0.18;
     }
 
-    // ── Camp life tick ──
+    // ── Camp life tick ── (guarded: never let camp-life throw kill the frame)
+    try {
     // Guards patrol perimeter waypoints, pause to look outward
     for (const g of campLife.guards) {
       if (g.pause > 0) {
@@ -2320,6 +2328,8 @@ export function createGameScene(container) {
         }
       }
     }
+
+    } catch (e) { if (!campLife._logged) { campLife._logged = true; console.warn('[campLife] tick error (disabled)', e); } }
 
     // Recenter sun shadow frustum snapped to texels to avoid shadow shimmer across squares
     const texelSize = (shadowHalf * 2) / 2048;
