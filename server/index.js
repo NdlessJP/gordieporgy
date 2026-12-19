@@ -1262,7 +1262,8 @@ function tickMonsters(dt, now, effCtx) {
             nearestCritter.hp -= dmg;
             if (nearestCritter.hp <= 0) {
               nearestCritter.dead = true;
-              nearestCritter.respawnTimer = nearestCritter.respawnSeconds || 12;
+              const ctpl = MONSTER_TYPES[nearestCritter.type];
+              nearestCritter.respawnTimer = (ctpl && ctpl.respawnSeconds) || 12;
               nearestCritter.hp = 0;
               // Brief broadcast so client can show chase impact
               broadcastJson({ type: MSG.COMBAT_EVENT, kind: 'monster_attack', monsterId: m.id, targetId: nearestCritter.id, x: Math.round(nearestCritter.x*1000)/1000, z: Math.round(nearestCritter.z*1000)/1000, amount: dmg, vsCritter: true });
