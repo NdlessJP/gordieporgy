@@ -6856,7 +6856,10 @@ kbd.is-unbound,
 .loot-slot-info { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .loot-slot-name { font-size: 12.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .loot-slot-meta { font-size: 10px; opacity: 0.8; }
-.loot-qty { font-size: 11px; font-weight: 800; color: #e2e8f0; background: rgba(0,0,0,0.35); padding: 2px 6px; border-radius: 6px; }
+.loot-qty { font-size: 11px; font-weight: 800; color: #e2e8f0; background: rgba(0,0,0,0.35); padding: 2px 6px; border-radius: 6px; flex-shrink: 0; }
+.loot-slot-take { font-size: 11px; font-weight: 800; color: #1e293b; background: #fbbf24; padding: 4px 10px; border-radius: 6px; border: 1px solid #f59e0b; cursor: pointer; flex-shrink: 0; margin-left: 4px; }
+.loot-slot-take:hover { filter: brightness(1.08); background: #fcd34d; }
+.loot-slot-take:active { transform: scale(0.96); }
 .loot-empty { font-size: 12px; color: #94a3b8; text-align: center; padding: 10px 0; }
 .loot-footer { padding: 8px 10px 10px; display: flex; }
 .loot-all-btn {

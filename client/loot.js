@@ -2,8 +2,9 @@
  * Corpse Loot — tipped body, sparkle cue, vertical Loot Window
  *
  * Compact vertical window: coins row + 1–4 item slots with CSS item icons
- * (reuses inventory icon shapes). Individual slot + Loot All. Server owns loot;
- * client only displays what server sent via MSG.LOOT_STATE / snapshot corpses.
+ * (reuses inventory icon shapes). Each item has its own Take button;
+ * if more than one entry (gold+items) a Loot All footer is shown.
+ * Server owns loot; client only displays what server sent via MSG.LOOT_STATE.
  */
 
 import { LOOT, getItemQualitySpec, getItemSpec } from '../shared/constants.js';
@@ -32,6 +33,7 @@ export function createLootSystem({ network, onToast }) {
   const goldAmountEl = document.getElementById('loot-gold-amount');
   const slotsEl = document.getElementById('loot-slots');
   const lootAllBtn = document.getElementById('loot-all-btn');
+  const lootFooter = document.querySelector('.loot-footer');
   const closeBtn = document.getElementById('loot-close');
   const tooltipEl = document.getElementById('loot-tooltip');
   const cueEl = document.getElementById('loot-cue');
@@ -66,8 +68,7 @@ export function createLootSystem({ network, onToast }) {
     if (!tooltipEl || !itemId) return;
     const spec = getItemSpec(itemId);
     if (!spec) return;
-    // reuse shared tooltip card builder; provide healingBonus 0 (generic loot preview)
-    tooltipEl.innerHTML = buildTooltipCardHtml(spec, { qty, hint: 'Click to loot' , healingBonus: 0 });
+    tooltipEl.innerHTML = buildTooltipCardHtml(spec, { qty, hint: 'Click Take to loot' , healingBonus: 0 });
     tooltipEl.hidden = false;
     positionTooltip(clientX, clientY);
   }
@@ -86,17 +87,14 @@ export function createLootSystem({ network, onToast }) {
 
   function render() {
     if (!currentState || !currentCorpseId) {
-      // empty state — keep window hidden unless server says ok
       slotsEl.innerHTML = '<div class="loot-empty">Empty</div>';
       return;
     }
     const st = currentState;
-    // header
     const monsterLabel = st.monsterType ? st.monsterType.replace(/_/g, ' ') : 'Corpse';
     titleEl.textContent = monsterLabel;
     timerEl.textContent = st.remainsMs ? formatTimer(st.remainsMs) : '';
 
-    // gold row
     const gold = st.gold || 0;
     goldRow.hidden = false;
     goldRow.classList.toggle('is-empty', gold <= 0);
@@ -119,24 +117,47 @@ export function createLootSystem({ network, onToast }) {
         const color = qSpec ? qSpec.color : '#9ca3af';
         const borderColor = qSpec ? qSpec.borderColor : '#9ca3af';
 
-        const row = document.createElement('button');
-        row.type = 'button';
+        const row = document.createElement('div');
         row.className = 'loot-slot';
         row.dataset.slot = String(it.slot);
         row.style.setProperty('--q-color', color);
         row.style.setProperty('--q-border', borderColor);
-        const qtyHtml = spec && spec.stackable && it.qty > 1 ? `<span class="loot-qty mono">×${it.qty}</span>` : '';
-        row.innerHTML =
-          `<span class="loot-slot-icon">${renderCssItemIconHtml(spec ? spec.type : 'material', color, false)}</span>` +
-          `<span class="loot-slot-info">` +
-          `<span class="loot-slot-name" style="color:${escapeHtml(color)}">${escapeHtml(spec ? spec.name : it.itemId)}</span>` +
-          `<span class="loot-slot-meta mono" style="color:${escapeHtml(color)}">${escapeHtml(spec ? spec.quality : 'crude')} · ${escapeHtml(spec ? (spec.type||'') : '')}</span>` +
-          `</span>` +
-          qtyHtml;
 
-        row.addEventListener('click', (e) => {
+        const iconWrap = document.createElement('span');
+        iconWrap.className = 'loot-slot-icon';
+        iconWrap.innerHTML = renderCssItemIconHtml(spec ? spec.type : 'material', color, false);
+
+        const info = document.createElement('span');
+        info.className = 'loot-slot-info';
+        info.innerHTML =
+          `<span class="loot-slot-name" style="color:${escapeHtml(color)}">${escapeHtml(spec ? spec.name : it.itemId)}</span>` +
+          `<span class="loot-slot-meta mono" style="color:${escapeHtml(color)}">${escapeHtml(spec ? spec.quality : 'crude')} · ${escapeHtml(spec ? (spec.type||'') : '')}</span>`;
+
+        row.appendChild(iconWrap);
+        row.appendChild(info);
+
+        if (spec && spec.stackable && it.qty > 1) {
+          const qty = document.createElement('span');
+          qty.className = 'loot-qty mono';
+          qty.textContent = `×${it.qty}`;
+          row.appendChild(qty);
+        }
+
+        const takeBtn = document.createElement('button');
+        takeBtn.type = 'button';
+        takeBtn.className = 'loot-slot-take';
+        takeBtn.textContent = 'Take';
+        takeBtn.dataset.slot = String(it.slot);
+        takeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          // take single slot
+          hideTooltip();
+          network.send({ type: 'loot_take', corpseId: currentCorpseId, slot: it.slot });
+        });
+        row.appendChild(takeBtn);
+
+        // clicking the row (outside the Take button) also loots for convenience
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('.loot-slot-take')) return;
           network.send({ type: 'loot_take', corpseId: currentCorpseId, slot: it.slot });
         });
         row.addEventListener('pointerenter', (e) => {
@@ -149,9 +170,16 @@ export function createLootSystem({ network, onToast }) {
       }
     }
 
-    // Loot All enabled if anything remains
-    const hasAny = gold > 0 || items.length > 0;
-    lootAllBtn.disabled = !hasAny;
+    // Loot All: show only when more than one entry — spec: "if more than one theres a take or take all"
+    const totalEntries = (gold > 0 ? 1 : 0) + items.length;
+    const hasAny = totalEntries > 0;
+    // Footer holds Loot All — hide when only a single takeable (gold alone or one item)
+    if (lootFooter) lootFooter.hidden = totalEntries <= 1;
+    if (lootAllBtn) {
+      lootAllBtn.hidden = false;
+      lootAllBtn.disabled = !hasAny;
+      lootAllBtn.textContent = 'Loot All';
+    }
   }
 
   function open() {
@@ -165,43 +193,39 @@ export function createLootSystem({ network, onToast }) {
     currentCorpseId = null;
     currentState = null;
     hideTooltip();
-    // clear cue maybe
   }
 
   function openForCorpse(corpseId) {
     if (!corpseId) return;
+    // If clicking same corpse while window already open, toggle closed (prevents "stuck" modal)
+    if (currentCorpseId === corpseId && !overlay.hidden) {
+      close();
+      return;
+    }
     currentCorpseId = corpseId;
-    // keep previous state until server replies, but show window with loading
     titleEl.textContent = 'Looting…';
     timerEl.textContent = '';
     goldRow.hidden = true;
     slotsEl.innerHTML = '<div class="loot-empty">Loading…</div>';
+    if (lootFooter) lootFooter.hidden = true;
     overlay.hidden = false;
-    // ask server for fresh loot state
     network.send({ type: 'loot_open', corpseId });
   }
 
   function handleLootState(msg) {
     if (!msg) return;
-    // Server may send ok:false
     if (!msg.ok) {
-      // If we had this corpse open, close with message
       if (msg.corpseId && currentCorpseId === msg.corpseId) {
         close();
       }
       if (msg.message) onToast?.(msg.message, 'quest-warn');
       return;
     }
-    // Empty flag — corpse despawned after looting last slot
     if (msg.empty) {
-      if (msg.goldTaken || msg.looted) {
-        // already handled via toast; close
-      }
       if (msg.message) onToast?.(msg.message, 'loot-toast');
       close();
       return;
     }
-    // Normal loot state update for this corpse
     const cid = msg.corpseId || msg.corpseId === '' ? msg.corpseId : currentCorpseId;
     if (cid) currentCorpseId = cid;
     else if (!currentCorpseId) currentCorpseId = msg.corpseId || null;
@@ -213,28 +237,22 @@ export function createLootSystem({ network, onToast }) {
       items: Array.isArray(msg.items) ? msg.items : [],
       remainsMs: typeof msg.remainsMs === 'number' ? msg.remainsMs : (currentState?.remainsMs || LOOT.CORPSE_DURATION_MS),
     };
-    // Ensure overlay open
     if (overlay.hidden) overlay.hidden = false;
     render();
     if (msg.message) {
-      // Don't spam for every slot refresh, but show looted feedback
       if (msg.looted || msg.goldTaken) onToast?.(msg.message, 'loot-toast');
     }
-    // If empty came without flag but state indicates empty, next tick server will delete; keep open until server says empty
     if (currentState.gold <= 0 && currentState.items.length === 0) {
-      // allow one frame to show empty then auto-close next message
+      // server will send empty next tick — keep briefly then auto-close via snapshot
     }
   }
 
-  // Cue: golden sparkle + [F] Loot hover cue within melee range
-  // Called from main tick with nearest lootable corpse distance
   function updateCue(nearestCorpse, localEnt) {
     if (!cueEl) return;
     if (!nearestCorpse || !nearestCorpse.hasLoot) {
       cueEl.hidden = true;
       return;
     }
-    // Only show within interact range and not dead
     if (!localEnt || localEnt.dead) {
       cueEl.hidden = true;
       return;
@@ -249,24 +267,22 @@ export function createLootSystem({ network, onToast }) {
     }
   }
 
-  // Snapshot corpses may indicate our opened corpse vanished (expired or looted by other)
   function handleSnapshotCorpses(corpses) {
     if (!currentCorpseId) return;
     if (!Array.isArray(corpses) || corpses.length === 0) {
-      // no corpses at all — if we had one open, it despawned
       close();
       return;
     }
     const still = corpses.find(c => c.id === currentCorpseId);
     if (!still) {
-      // corpse removed (expired or looted by someone else)
       close();
     } else if (currentState) {
-      // Update timer countdown from snapshot (authoritative remainsMs)
       currentState.remainsMs = still.remainsMs;
       if (!overlay.hidden) {
         timerEl.textContent = formatTimer(still.remainsMs);
       }
+      // auto-close if walked far from the corpse (> loot range + cushion) for >1s? handled via cue + close on move
+      // Instead we keep window but cue disappears — user can still close via ESC/X
     }
   }
 
@@ -274,6 +290,14 @@ export function createLootSystem({ network, onToast }) {
   closeBtn?.addEventListener('click', close);
   overlay?.addEventListener('click', (e) => {
     if (e.target === overlay) close();
+  });
+  // clicking gold row (anywhere) also takes gold; button has its own handler
+  goldRow?.addEventListener('click', (e) => {
+    if (e.target.closest('#loot-gold-take')) return;
+    if (!currentCorpseId) return;
+    const st = currentState;
+    if (!st || (st.gold||0) <= 0) return;
+    network.send({ type: 'loot_take', corpseId: currentCorpseId, slot: -1, takeGold: true });
   });
   goldBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -296,6 +320,9 @@ export function createLootSystem({ network, onToast }) {
       }
     }
   }, 250);
+
+  // Extra: close loot when corpse goes out of interact range (prevents stuck window while running away)
+  // Called from main.js animate via updateLootCue already; we expose isOpen for that check
 
   return {
     openForCorpse,

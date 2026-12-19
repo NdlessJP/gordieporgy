@@ -705,11 +705,14 @@ if (flightModeBtn) {
   flightModeBtn.addEventListener('click', () => switchPreferredFlightMode());
 }
 input.onEscape(() => {
-  if (typeof gatheringSystem !== 'undefined' && gatheringSystem && gatheringSystem.getSelectedNodeId()) {
-    gatheringSystem.clearSelection();
-  }
+  // Loot gets first priority on ESC — prevents "stuck" modal needing double-ESC after gathering selection
   if (lootSystem && lootSystem.isOpen()) {
     lootSystem.close();
+    if (typeof gatheringSystem !== 'undefined' && gatheringSystem && gatheringSystem.getSelectedNodeId()) gatheringSystem.clearSelection();
+    return;
+  }
+  if (typeof gatheringSystem !== 'undefined' && gatheringSystem && gatheringSystem.getSelectedNodeId()) {
+    gatheringSystem.clearSelection();
     return;
   }
   if (craftingSystem && craftingSystem.isOpen()) {
@@ -4014,7 +4017,17 @@ function findNearestLootableCorpse(maxDist = LOOT.INTERACT_RANGE + 0.6) {
 }
 function tryLootNearby() {
   const corpse = findNearestLootableCorpse();
-  if (!corpse) return false;
+  if (!corpse) {
+    // No corpse in range — if loot window is open, treat F as close (prevents stuck modal blocking world)
+    if (lootSystem && lootSystem.isOpen()) { lootSystem.close(); return true; }
+    return false;
+  }
+  // Toggle: if same corpse already open, second F closes it; otherwise open/switch
+  const cur = lootSystem ? lootSystem.getCurrentCorpseId() : null;
+  if (cur === corpse.id && lootSystem.isOpen()) {
+    lootSystem.close();
+    return true;
+  }
   lootSystem.openForCorpse(corpse.id);
   return true;
 }
